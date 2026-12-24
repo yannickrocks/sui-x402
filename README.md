@@ -12,7 +12,7 @@ ever holds your funds or keys.
 > 2026-08-27 (see [Proof](#proof)). The gasless (sponsored) payer path is
 > implemented and staged for the next release. Mainnet is gated behind
 > explicit opt-ins, and a mainnet facilitator deployment is additionally on
-> hold pending upstream security fixes — see
+> hold until the upstream security fixes are reviewed and pinned — see
 > [status](docs/status.md#known-upstream-issues).
 
 ## The problem
@@ -167,7 +167,7 @@ More settle continuously: every push to master runs the live loop in CI
 through this project's Railway-hosted facilitator — more than a dozen on
 chain as of 2026-08-27, among them
 ([`7QSxe8Zu…`](https://testnet.suivision.xyz/txblock/7QSxe8Zuu4FkWMPLLEy6uczUwBZH62A2xMC9Res3S1k1)).
-The unit and conformance suites add 388 tests; the money path went through two
+The unit and conformance suites add 400 tests; the money path went through two
 internal adversarial review rounds (recorded in [docs/decisions.md](docs/decisions.md)).
 
 ## Documentation

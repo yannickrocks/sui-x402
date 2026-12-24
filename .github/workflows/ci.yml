@@ -46,8 +46,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Each run settles two $0.01 testnet payments (hono + express examples, each booting
-      # its own seller against the public facilitator). The payer-sui e2e targets the public
-      # demo seller, which is broken upstream (docs/spec-notes.md #12), so it is not run here.
+      # its own seller against the public facilitator). The payer-sui e2e targets a third-party
+      # demo seller, so it is not run here.
       - name: Live testnet payment loop (skips without PAYER_SECRET_KEY)
         if: env.PAYER_SECRET_KEY != ''
         run: |

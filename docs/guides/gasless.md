@@ -8,9 +8,10 @@ party in this stack can reverse it. Keep `gasless` at its default (`"never"`)
 unless you control, or explicitly trust, the deployment at both ends.
 
 > Status: the payer side is implemented, staged for the next release, and
-> inert by default. Settling a
-> sponsored payment additionally needs a small upstream facilitator change
-> that is not merged yet, so end-to-end sponsored settlement is not live.
+> inert by default. The reference facilitator decided in September 2026 not to
+> settle sponsored payments
+> ([sui-x402-facilitator#4](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/4)),
+> and current versions refuse them at `/verify`, so there is no end-to-end path.
 > Everything below works up to (and including) signing; see the status page.
 
 ## What it does

@@ -37,7 +37,7 @@ export interface CoinSource {
   listCoins(input: ListCoinsInput): Promise<ListCoinsPage>;
 }
 
-export const COIN_PAGE_SIZE = 100;
+const COIN_PAGE_SIZE = 100;
 export const MAX_COIN_PAGES = 10;
 /** Upper bound on coin objects fed into one payment tx (merge sources + primary). */
 export const MAX_INPUT_COINS = 128;

@@ -88,15 +88,15 @@ describe.skipIf(!enabled)(
         expect(built.gasBudget).toBeGreaterThan(0n);
         const signature = await signer.signTransaction(built.bytes);
         expect(signature.length).toBeGreaterThan(0);
-        // Deliberately no broadcast: settle-side sponsorship is blocked on the
-        // upstream settle branch (private/BLOCKED.md B1).
+        // Deliberately no broadcast: settle-side sponsorship was declined
+        // upstream (sui-x402-facilitator#4).
       }
     );
 
     // Test 14 (full 402 exchange, payer SUI balance unchanged, payTo credited)
-    // is gated on the upstream settle branch for sponsored bytes (B1). It ships
-    // skipped so it can be flipped on in one line when B1 clears.
-    it.skip("14: full sponsored 402 exchange against an example seller [blocked: upstream settle branch, BLOCKED.md B1]", () => {
+    // needs a facilitator that settles sponsored bytes, which upstream declined
+    // (sui-x402-facilitator#4).
+    it.skip("14: full sponsored 402 exchange against an example seller [declined upstream: sui-x402-facilitator#4]", () => {
       throw new Error(
         "unblock by removing .skip once the facilitator settles sponsored bytes"
       );

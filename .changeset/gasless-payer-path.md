@@ -19,7 +19,6 @@ change for exhaustive matches.
 optional `SellerOptions.extra` merged into `PaymentRequirements.extra`;
 sellers that omit it are byte-for-byte unchanged.
 
-Plainly: the sponsored _settle_ path is not yet functional against the
-reference facilitator — it needs a small upstream settle branch that is
-drafted but not merged. Until then `gasless` is useful up to signing and
-stays safely inert in production.
+Plainly: the sponsored _settle_ path does not work against the reference
+facilitator. Its author declined to add it, and current versions refuse
+sponsored payments at `/verify`, so `gasless` is useful only up to signing.

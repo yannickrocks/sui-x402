@@ -67,7 +67,7 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
    Not adopted, by design or because live behavior wins (rule 9): the
    spec's facilitator-cosigned sponsorship (`extra.feePayer`,
    `extra.maxGasBudget`, empty gas payment) differs from our Enoki gas-station
-   flow and is blocked on the upstream settle branch; the spec reason-code
+   flow, whose settle side was declined upstream (sui-x402-facilitator#4); the spec reason-code
    renames (for example `invalid_exact_sui_payload_already_executed`) are
    absent from the pinned upstream ERR table; `sui:devnet`, array signatures,
    seller-side nonce derivation, address-balance gasless transfers, and
