@@ -6,9 +6,8 @@ Last updated 2026-12-24.
 
 | Area                                                     | State                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@sui-x402/core`, `payer-sui`, `hono`, `express`, `next` | Complete for testnet. 400 unit and conformance tests. Published to npm as v0.1.0; the gasless payer path and the seller-side settle validation are staged for the next release.                                                                                                                |
+| `@sui-x402/core`, `payer-sui`, `hono`, `express`, `next` | Complete for testnet. 357 unit and conformance tests. Published to npm as v0.1.0; the seller-side settle validation is staged for the next release.                                                                                                                |
 | Live settlement                                          | Proven. The live loop settles a real $0.01 testnet payment on every push to master through this project's Railway facilitator; more than a dozen settlements on chain as of 2026-08-27, each verified.                                        |
-| Gasless (sponsored) payments                             | Payer side shipped: kind build, gas-station client, sponsor-response validation, `gasless` payer modes ([guide](guides/gasless.md)). No end-to-end settlement: the reference facilitator declined to settle sponsored payments and now refuses them at `/verify`. |
 | CI                                                       | Typecheck and unit tests on every push; the live loop runs on pushes to `master` when `PAYER_SECRET_KEY` is configured.                                                                                                                       |
 | Mainnet                                                  | Gated, and on hold. Sellers need `allowMainnet: true`; payers need the mainnet genesis digest in `chainIdentifiers` (see below). Beyond those opt-ins, a mainnet facilitator deployment waits on reviewing and pinning the reference facilitator's fixes — see "Known upstream issues".                                                                                                                           |
 | Facilitator hosting                                      | Deployed to Railway from `deploy/facilitator/`: `https://facilitator-production-1e79.up.railway.app` (testnet).                                                                                                                               |
@@ -123,7 +122,8 @@ is staged for the next release.
 
 Separately, sponsored settlement was requested as
 [sui-x402-facilitator#4](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/4)
-and declined.
+and declined, so the unreleased sponsored payment mode was removed
+([D14](decisions.md)).
 
 The earlier demo-seller breakage (spec-notes #12) was fixed upstream on
 2026-08-24.

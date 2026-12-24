@@ -7,7 +7,7 @@
  * what the server sent back, and nothing is signed before the offer passes
  * selection and the built transaction passes its own self-check.
  */
-import { SUI_TYPE_ARG, normalizeStructTag, toBase64 } from "@mysten/sui/utils";
+import { toBase64 } from "@mysten/sui/utils";
 import {
   HEADER_PAYMENT_REQUIRED,
   HEADER_PAYMENT_RESPONSE,
@@ -21,18 +21,10 @@ import {
   decodeHeaderVerbatim,
   encodeHeader,
   retryHint,
-  SUI_GAS_STATION_EXTRA,
-  SUI_SPONSOR_EXTENSION,
   type PaymentRequirements,
   type Resource,
   type RetryHint,
 } from "@sui-x402/core";
-import { InsufficientBalanceError, type CoinRef } from "./coins.js";
-import {
-  GasStationError,
-  httpGasStation,
-  type GasStationClient,
-} from "./gas-station.js";
 import { type SelectOptions, selectRequirement } from "./select.js";
 import type { PayerSigner } from "./signer.js";
 import {
@@ -40,11 +32,6 @@ import {
   type PaymentClient,
   buildPaymentTransaction,
 } from "./tx.js";
-import {
-  type BuiltSponsoredPayment,
-  buildSponsoredPaymentKind,
-  sponsorPayment,
-} from "./tx-sponsored.js";
 
 export interface SuiX402PayerOptions {
   client: PaymentClient;
@@ -61,23 +48,6 @@ export interface SuiX402PayerOptions {
   maxGasBudget?: bigint;
   /** Genesis digests per network, extending the pinned `CHAIN_IDENTIFIERS`. */
   chainIdentifiers?: Readonly<Record<string, string>>;
-  /**
-   * `"never"` (default): the self-funded path only.
-   * `"auto"`: self-funded, falling back to sponsored only when the SUI *gas*
-   *   floor is what failed.
-   * `"always"`: sponsored only; never spends the payer's SUI on gas.
-   */
-  gasless?: "never" | "auto" | "always";
-  /** Gas-station base URL, or a client. Required unless `gasless` is `"never"`. */
-  gasStation?: string | GasStationClient;
-}
-
-/** The payer options contradict themselves; nothing was signed or sent. */
-export class PayerConfigError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "PayerConfigError";
-  }
 }
 
 export interface PaymentReceipt {
@@ -240,8 +210,6 @@ export class SuiX402Payer {
   readonly #gasHeadroomPercent: number | undefined;
   readonly #maxGasBudget: bigint | undefined;
   readonly #chainIdentifiers: Readonly<Record<string, string>> | undefined;
-  readonly #gasless: "never" | "auto" | "always";
-  readonly #gasStation: GasStationClient | undefined;
 
   constructor(options: SuiX402PayerOptions) {
     this.#client = options.client;
@@ -257,16 +225,6 @@ export class SuiX402Payer {
     this.#gasHeadroomPercent = options.gasHeadroomPercent;
     this.#maxGasBudget = options.maxGasBudget;
     this.#chainIdentifiers = options.chainIdentifiers;
-    this.#gasless = options.gasless ?? "never";
-    this.#gasStation =
-      typeof options.gasStation === "string"
-        ? httpGasStation(options.gasStation)
-        : options.gasStation;
-    if (this.#gasless !== "never" && this.#gasStation === undefined) {
-      throw new PayerConfigError(
-        `gasless is "${this.#gasless}" but no gasStation is configured`
-      );
-    }
   }
 
   /** Pays a 402 and returns the seller's final response. */
@@ -349,12 +307,8 @@ export class SuiX402Payer {
         (hint === "refetch_terms" && next !== null) || hint === "rebuild_tx";
       if (rebuilds === MAX_REBUILDS || !retryable)
         throw new PaymentRejectedError(reason, hint, response);
-      // The proof target is per path: any execution moves a gas coin, but the
-      // sponsor's gas coin proves nothing about the payer — there the
-      // payer-owned payment coin is the only usable target (§6.4).
-      const proofCoin = isSelfFunded(built) ? built.gasCoin : built.paymentCoin;
       await this.#assertNotExecuted(
-        { digest: built.digest, coin: proofCoin },
+        built,
         reason,
         hint,
         response
@@ -372,88 +326,22 @@ export class SuiX402Payer {
     requirement: PaymentRequirements,
     offer: unknown,
     resource: Resource
-  ): Promise<{ built: BuiltPayment | BuiltSponsoredPayment; header: string }> {
+  ): Promise<{ built: BuiltPayment; header: string }> {
     const windowMs = requirement.maxTimeoutSeconds * 1000;
     const startedAt = this.#now();
-    let built = await this.#buildForMode(requirement);
+    let built = await this.#build(requirement);
     if (windowMs > 0 && this.#now() >= startedAt + windowMs)
-      built = await this.#buildForMode(requirement);
+      built = await this.#build(requirement);
     const signature = await this.#signer.signTransaction(built.bytes);
-    const sponsored = !isSelfFunded(built);
     const payload = {
       x402Version: 2,
       resource,
       accepted: offer,
       payload: { transaction: toBase64(built.bytes), signature },
-      // The Enoki digest rides in the already-optional extensions field; the
-      // payload shape itself is unchanged.
-      ...(sponsored
-        ? { extensions: { [SUI_SPONSOR_EXTENSION]: { digest: built.digest } } }
-        : {}),
     };
     // Validated, not rewritten: the header carries the seller's own `accepted` object.
     PaymentPayload.parse(payload);
     return { built, header: encodeHeader(payload) };
-  }
-
-  /**
-   * Mode dispatch. `"auto"` falls back to sponsored only when the SUI *gas*
-   * floor is what failed: a payment-asset shortfall would fail identically in
-   * the kind builder, so falling back on it only duplicates the failure.
-   */
-  async #buildForMode(
-    requirement: PaymentRequirements
-  ): Promise<BuiltPayment | BuiltSponsoredPayment> {
-    if (this.#gasless === "always") return this.#buildSponsored(requirement);
-    if (this.#gasless === "never") return this.#build(requirement);
-    try {
-      return await this.#build(requirement);
-    } catch (e) {
-      const isGasShortfall =
-        e instanceof InsufficientBalanceError &&
-        normalizeStructTag(e.asset) === SUI_TYPE_ARG;
-      if (!isGasShortfall) throw e;
-      return this.#buildSponsored(requirement);
-    }
-  }
-
-  async #buildSponsored(
-    requirement: PaymentRequirements
-  ): Promise<BuiltSponsoredPayment> {
-    const gasStation = this.#gasStation;
-    if (gasStation === undefined)
-      throw new PayerConfigError("gasless requires a configured gasStation");
-    // §6.5: a seller-advertised gas station is only ever used to detect
-    // disagreement with the configured one — never adopted.
-    const advertised = requirement.extra?.[SUI_GAS_STATION_EXTRA];
-    if (
-      typeof advertised === "object" &&
-      advertised !== null &&
-      "url" in advertised &&
-      typeof advertised.url === "string"
-    ) {
-      if (
-        normalizeBaseUrl(advertised.url) !==
-        normalizeBaseUrl(gasStation.baseUrl)
-      ) {
-        throw new GasStationError(
-          "deployment_mismatch",
-          `the seller advertises gas station ${advertised.url}, but this payer is configured for ${gasStation.baseUrl}; sponsorship and settlement must run through one deployment`
-        );
-      }
-    }
-    const kind = await buildSponsoredPaymentKind({
-      client: this.#client,
-      sender: this.#signer.address(),
-      requirements: requirement,
-      chainIdentifiers: this.#chainIdentifiers,
-    });
-    return sponsorPayment({
-      client: this.#client,
-      gasStation,
-      kind,
-      network: requirement.network,
-    });
   }
 
   #build(requirement: PaymentRequirements): Promise<BuiltPayment> {
@@ -499,20 +387,18 @@ export class SuiX402Payer {
 
   /**
    * A second payment is signed only once the first one provably never
-   * executed: the proof coin still sits at the signed version, on two reads
-   * spaced apart. Self-funded payments prove it with the gas coin (any
-   * execution moves it, even an abort); sponsored payments with the payment
-   * coin, which a successful execution always moves.
-   * NOT-HANDLED(an aborted sponsored execution reads as never-executed; the
-   * payer bears no gas cost and the retry carries a fresh digest)
+   * executed: its gas coin still sits at the signed version, on two reads
+   * spaced apart. Transaction lookups cannot give that proof — a full node
+   * answers "not found" for pruned history too — and a moved coin, whatever
+   * moved it, ends the call.
    */
   async #assertNotExecuted(
-    proof: { digest: string; coin: CoinRef },
+    built: BuiltPayment,
     reason: string,
     hint: RetryHint,
     response: Response
   ): Promise<void> {
-    const { objectId, version } = proof.coin;
+    const { objectId, version } = built.gasCoin;
     for (let pass = 0; pass < 2; pass++) {
       if (pass > 0) await this.#sleep(RECHECK_MS);
       let current: string;
@@ -524,7 +410,7 @@ export class SuiX402Payer {
           reason,
           hint,
           response,
-          `could not confirm payment ${proof.digest} never executed (proof coin ${objectId}): ${detail}`
+          `could not confirm payment ${built.digest} never executed (gas coin ${objectId}): ${detail}`
         );
       }
       if (current !== version) {
@@ -532,22 +418,9 @@ export class SuiX402Payer {
           reason,
           "none",
           response,
-          `payment ${proof.digest} may have executed: proof coin ${objectId} moved from version ${version} to ${current}`
+          `payment ${built.digest} may have executed: gas coin ${objectId} moved from version ${version} to ${current}`
         );
       }
     }
   }
 }
-
-/** The two built-payment shapes are told apart by their proof coin. */
-const isSelfFunded = (built: BuiltPayment | BuiltSponsoredPayment): built is BuiltPayment => "gasCoin" in built;
-
-/** Lowercased origin plus path with trailing slashes trimmed — the §6.5 comparison key. */
-const normalizeBaseUrl = (url: string): string => {
-  try {
-    const parsed = new URL(url);
-    return parsed.origin + parsed.pathname.replace(/\/+$/, "");
-  } catch {
-    return url;
-  }
-};

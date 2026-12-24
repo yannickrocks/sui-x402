@@ -49,25 +49,18 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
    **Updated Sui exact spec (2026-10).** The scheme now requires
    `ValidDuring` with both `minEpoch` and `maxEpoch` set, `maxEpoch -
    minEpoch <= 1` (SHOULD be current and next epoch), and no timestamps. The
-   payer's direct path sets `minEpoch = epoch`, `maxEpoch = epoch + 1`; on the
-   sponsored path the gas station sets the expiration and the payer only
-   validates it. The pinned upstream
+   payer sets `minEpoch = epoch`, `maxEpoch = epoch + 1`. The pinned upstream
    facilitator never inspects expiration, so live behavior does not enforce
    this; a spec-conformant facilitator would answer
-   `invalid_exact_sui_payload_invalid_expiration`. `sponsorPayment` also
-   rejects a gas-station response whose expiration is not compliant or names
-   a chain other than the one the payer verified (`sponsor_response_invalid`);
-   it does not compare `minEpoch` with the current epoch, because the sponsored
-   flow never reads it, and it accepts only the `ValidDuring` variant, since
-   the spec's `Validity` variant is absent from `@mysten/sui` below 2.38. When the seller sets `extra.nonce`, the payer adds a
+   `invalid_exact_sui_payload_invalid_expiration`. When the seller sets `extra.nonce`, the payer adds a
    raw `Pure` input holding exactly the decoded bytes (not BCS). The spec only
    says "valid Base64"; the payer is slightly stricter and also refuses an
    empty nonce (`invalid_nonce`).
 
    Not adopted, by design or because live behavior wins (rule 9): the
    spec's facilitator-cosigned sponsorship (`extra.feePayer`,
-   `extra.maxGasBudget`, empty gas payment) differs from our Enoki gas-station
-   flow, whose settle side was declined upstream (sui-x402-facilitator#4); the spec reason-code
+   `extra.maxGasBudget`, empty gas payment), since the reference facilitator
+   declined to settle sponsored payments (sui-x402-facilitator#4); the spec reason-code
    renames (for example `invalid_exact_sui_payload_already_executed`) are
    absent from the pinned upstream ERR table; `sui:devnet`, array signatures,
    seller-side nonce derivation, address-balance gasless transfers, and
@@ -117,9 +110,7 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
     off (2026-08-27).** The upstream README says both gas-station routes are
     "absent (404) unless ENOKI_KEY is configured", but the pinned code returns
     `503 {"error":"sponsorship not configured"}` and the live Railway
-    deployment was observed doing exactly that. The SDK follows the code and
-    live behavior: its probe and error mapping treat 503 as
-    `not_configured`, tolerating 404 for deployments matching the README.
+    deployment was observed doing exactly that.
 
 15. **The pinned facilitator's gRPC client speaks gRPC-Web, which narrows the
     usable endpoints (2026-09-01).** `SuiGrpcClient` uses

@@ -72,22 +72,6 @@ and `sent`, and a `receipt` only when it is consistent.
 **Key leakage.** Keys are read from the environment; error messages never
 include the input; the signed payload is never logged by the SDK.
 
-**A hostile gas station (sponsored payments, opt-in).** The sponsor is
-untrusted and structurally constrained, not trusted: before signing, the payer
-asserts the returned bytes' transaction kind is byte-identical to what it
-submitted, the sender is still the payer, the gas owner is not the payer, the
-budget and price are sane, the digest matches the bytes, and a fresh
-simulation credits the seller with the full amount. A sponsor can therefore
-refuse to sponsor, but cannot alter, redirect, or inflate the payment. Two
-sponsored properties are weaker than the self-funded path and are stated
-rather than hidden: the non-execution proof reads the payer's _payment_ coin
-(a successful execution always moves it; an aborted one reads as
-never-executed — the payer bears no gas cost and any retry carries a fresh
-digest), and the transaction kind carries no epoch bound, so the sponsor's
-expiry policy applies; a sponsored payment's uniqueness comes from a random
-nonce input baked into the kind. The reference facilitator declined
-settle-side support, so this path has never been exercised end to end.
-
 ## What the seller defends against
 
 **Serving unpaid.** In strict mode the handler cannot run before `/settle`

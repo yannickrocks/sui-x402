@@ -88,7 +88,7 @@ export const DEFAULT_GAS_HEADROOM_PERCENT = 20;
 /** 1 SUI. A payment tx costing more than this is a gas spike, not a fee. */
 export const DEFAULT_MAX_GAS_BUDGET = 1_000_000_000n;
 /** Protocol `max_tx_gas` (50,000 SUI), read from the live testnet protocol config. */
-export const PROTOCOL_MAX_TX_GAS = 50_000_000_000_000n;
+const PROTOCOL_MAX_TX_GAS = 50_000_000_000_000n;
 /** Same fixed overhead the Sui SDK adds to a simulated computation cost. */
 const GAS_SAFE_OVERHEAD = 1000n;
 
@@ -97,12 +97,6 @@ export type PaymentBuildReason =
   | "simulation_failed"
   | "gas_budget_exceeded"
   | "self_check_failed"
-  /** SUI-denominated payment offered for sponsorship. */
-  | "unsupported_sponsored_asset"
-  /** Sponsor returned bytes whose kind differs from the submitted kind. */
-  | "sponsor_altered_payment"
-  /** Sponsor response failed a sender/gasOwner/digest/budget check. */
-  | "sponsor_response_invalid"
   /** Seller's `extra.nonce` is not a non-empty, padded Base64 string. */
   | "invalid_nonce";
 
@@ -179,11 +173,10 @@ export function receivedBy(
 const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 
 /**
- * The wrong-chain guard shared by the self-funded and sponsored builders: the
- * offer's network must resolve to a pinned genesis digest, and the client must
- * actually be talking to that chain.
+ * The wrong-chain guard: the offer's network must resolve to a pinned genesis
+ * digest, and the client must actually be talking to that chain.
  */
-export function assertChainIdentifier(
+function assertChainIdentifier(
   requirements: PaymentRequirements,
   chainIdentifier: string,
   overrides: Readonly<Record<string, string>> | undefined
@@ -223,7 +216,7 @@ function decodeNonce(nonce: unknown): Uint8Array | undefined {
 }
 
 /** Adds the seller's `extra.nonce` as a raw `Pure` input holding exactly its decoded bytes. */
-export function addServerNonce(
+function addServerNonce(
   tx: Transaction,
   requirements: PaymentRequirements
 ): void {
@@ -236,32 +229,6 @@ export function addServerNonce(
     );
   }
   tx.pure(bytes);
-}
-
-/**
- * Spec rule for every payment: `ValidDuring` on the verified chain, both
- * epochs set, `maxEpoch - minEpoch` in [0, 1], no timestamps.
- */
-export function isCompliantExpiration(
-  expiration: TransactionDataBuilder["expiration"],
-  chainIdentifier: string
-): boolean {
-  const window =
-    expiration && "ValidDuring" in expiration
-      ? expiration.ValidDuring
-      : undefined;
-  if (
-    !window ||
-    window.minEpoch == null ||
-    window.maxEpoch == null ||
-    window.minTimestamp != null ||
-    window.maxTimestamp != null ||
-    window.chain !== chainIdentifier
-  ) {
-    return false;
-  }
-  const span = BigInt(window.maxEpoch) - BigInt(window.minEpoch);
-  return span >= 0n && span <= 1n;
 }
 
 type Simulated = Extract<
