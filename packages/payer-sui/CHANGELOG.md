@@ -16,6 +16,14 @@
 - Updated dependencies [89b7970]
   - @sui-x402/core@0.2.0
 
+## 0.1.1
+
+### Patch Changes
+
+- Set `minEpoch` to the current epoch in every payment's `ValidDuring`
+  expiration. Current versions of the reference facilitator refuse payments
+  that leave it unset.
+
 ## 0.1.0
 
 ### Minor Changes

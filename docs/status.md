@@ -6,7 +6,7 @@ Last updated 2026-12-24.
 
 | Area                                                     | State                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@sui-x402/core`, `payer-sui`, `hono`, `express`, `next` | Complete for testnet. 357 unit and conformance tests. Published to npm as v0.1.0; the seller-side settle validation is staged for the next release.                                                                                                                |
+| `@sui-x402/core`, `payer-sui`, `hono`, `express`, `next` | Complete for testnet. 357 unit and conformance tests. Published on npm; 0.2.0 adds the seller-side settle validation.                                                                                                                |
 | Live settlement                                          | Proven. The live loop settles a real $0.01 testnet payment on every push to master through this project's Railway facilitator; more than a dozen settlements on chain as of 2026-08-27, each verified.                                        |
 | CI                                                       | Typecheck and unit tests on every push; the live loop runs on pushes to `master` when `PAYER_SECRET_KEY` is configured.                                                                                                                       |
 | Mainnet                                                  | Gated, and on hold. Sellers need `allowMainnet: true`; payers need the mainnet genesis digest in `chainIdentifiers` (see below). Beyond those opt-ins, a mainnet facilitator deployment waits on reviewing and pinning the reference facilitator's fixes — see "Known upstream issues".                                                                                                                           |
@@ -117,8 +117,8 @@ Moving the pin also needs SDK work first: newer versions answer a repeated or
 unconfirmed settlement with reason codes the seller and payer here do not
 handle yet (`invalid_exact_sui_payload_already_executed`,
 `duplicate_settlement`, `settlement_pending`). They also require an expiration
-with both epochs set, which `@sui-x402/payer-sui` 0.1.0 does not send; the fix
-is staged for the next release.
+with both epochs set, which `@sui-x402/payer-sui` 0.1.0 does not send; 0.1.1
+and 0.2.0 do.
 
 Separately, sponsored settlement was requested as
 [sui-x402-facilitator#4](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/4)

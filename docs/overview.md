@@ -97,7 +97,7 @@ payment on every CI push ([status](status.md)).
 
 ## Status
 
-Testnet, pre-1.0, unpublished. Mainnet requires explicit opt-ins on both sides
+Testnet, pre-1.0. Mainnet requires explicit opt-ins on both sides
 (`allowMainnet` for sellers, a pinned chain identifier for payers). See
 [status.md](status.md) for what is proven, what is still only simulated, and
 the remaining steps.
