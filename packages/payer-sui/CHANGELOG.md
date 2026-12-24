@@ -1,5 +1,13 @@
 # @sui-x402/payer-sui
 
+## 0.1.1
+
+### Patch Changes
+
+- Set `minEpoch` to the current epoch in every payment's `ValidDuring`
+  expiration. Current versions of the reference facilitator refuse payments
+  that leave it unset.
+
 ## 0.1.0
 
 ### Minor Changes

@@ -199,7 +199,7 @@ export async function buildPaymentTransaction(opts: BuildPaymentOptions): Promis
   // next epoch is the tightest bound that never fails at an epoch rollover.
   tx.setExpiration({
     ValidDuring: {
-      minEpoch: null,
+      minEpoch: String(epoch),
       maxEpoch: String(epoch + 1n),
       minTimestamp: null,
       maxTimestamp: null,

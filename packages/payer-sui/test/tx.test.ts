@@ -404,7 +404,8 @@ describe("buildPaymentTransaction — expiration", () => {
     const v = validDuring(decode(at(simulations, 0)));
     expect(v.maxEpoch).toBe(String(Number(EPOCH) + 1));
     expect(v.chain).toBe(CHAIN_ID);
-    expect([v.minEpoch, v.minTimestamp, v.maxTimestamp]).toEqual([null, null, null]);
+    expect(v.minEpoch).toBe(EPOCH);
+    expect([v.minTimestamp, v.maxTimestamp]).toEqual([null, null]);
     expect(built.expiresAfterEpoch).toBe(1200n);
     expect(calls.getChainIdentifier).toBe(1);
     expect(calls.getCurrentSystemState).toBe(1);
