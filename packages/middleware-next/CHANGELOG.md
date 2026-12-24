@@ -1,5 +1,13 @@
 # @sui-x402/next
 
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies [96d0b39]
+- Updated dependencies [89b7970]
+  - @sui-x402/core@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes

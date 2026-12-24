@@ -10,7 +10,7 @@ Ship the @sui-x402 SDK suite per the PRD: core, payer-sui, hono, express, next m
 2. **Never generate, hardcode, or commit private keys, mnemonics, or API secrets.** Keys come from env vars only. `.env` is gitignored; ship `.env.example`.
 3. **Never touch mainnet.** All chain interaction is `sui:testnet` until a human flips `ALLOW_MAINNET=1` — and even then, only config, never funds movement initiated by you.
 4. **Never mutate payer-signed payloads.** Middleware relays transaction bytes verbatim.
-5. **Never publish to npm, open PRs on external repos, or deploy to paid infra; push to the remote only when the owner asks in the session.** Prepare everything (Changesets, deploy configs, PR text in `private/outbox/`); a human executes.
+5. **Never run a publish command yourself; `.github/workflows/release.yml` publishes to npm on every merge to `master`, so never merge unless the owner asks in the session. Never open PRs on external repos or deploy to paid infra; push to the remote only when the owner asks in the session.** Add a changeset to every PR that changes a package. Prepare everything else (deploy configs, PR text in `private/outbox/`); a human executes.
 6. **gRPC only** (`SuiGrpcClient` from `@mysten/sui/grpc` ^2.17). Public JSON-RPC was retired July 2026.
 7. **Money math:** atomic-unit strings/bigint only. USDC=6dp, SUI=9dp. A float in money code is a bug.
 8. **Asset matching:** full struct tag via `normalizeStructTag`, never symbol.

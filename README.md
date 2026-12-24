@@ -7,7 +7,7 @@ protocol: make any HTTP endpoint payable in about ten lines, and give an agent a
 reference facilitator, used unmodified and self-hosted, so nobody in this stack
 ever holds your funds or keys.
 
-> Status: **testnet, v0.1.0 on npm.** The live payment loop runs on
+> Status: **testnet, published on npm.** The live payment loop runs on
 > every push to master; more than a dozen settlements on chain as of
 > 2026-08-27 (see [Proof](#proof)). Mainnet is gated behind
 > explicit opt-ins, and a mainnet facilitator deployment is additionally on
@@ -194,7 +194,7 @@ pnpm typecheck && pnpm test        # 13 turbo tasks; e2e tests skip without E2E=
 pnpm --filter example-hono-server dev
 ```
 
-Node 22, pnpm 9. Publishing uses [Changesets](.changeset/README.md).
+Node 22, pnpm 10. Merging a PR with a [changeset](.changeset/README.md) publishes to npm.
 
 ## License
 
