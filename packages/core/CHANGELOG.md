@@ -1,5 +1,54 @@
 # @sui-x402/core
 
+## 0.2.0
+
+### Minor Changes
+
+- 96d0b39: Sellers now check a settlement against the offer they made before releasing
+  the resource.
+  
+  Previously a `success: true` from the facilitator was sufficient. It is the
+  only evidence a seller gets, and the seller already knows what it asked for,
+  so the claim is now verified: the settled `network` must equal the offer's,
+  and any reported `amount` must be at least the offer's. The amount is
+  validated as a positive base-10 string first, so a hex form like `"0x10"` is
+  rejected rather than silently widened by `BigInt`. An empty `network` on a
+  success is rejected too — it means the facilitator failed before resolving
+  one, which cannot honestly accompany a success.
+  
+  This applies to strict-mode fulfilment, the fast-mode background settle, and
+  the `onSettled` / `onSettleFailure` split alike, so a mismatch cannot register
+  as a settlement in one mode and a failure in another.
+  
+  **Behavioural change for existing sellers:** a settlement that does not match
+  the offer now yields a 402 in strict mode (and `settleAfter` resolving `null`
+  in fast mode) where it previously fulfilled. Against a correctly behaving
+  facilitator nothing changes.
+  
+  **New `SettleFailure.reason` value:** `"settlement_mismatch"`, distinct from
+  the facilitator's own reason codes, for consumers that branch on `reason`.
+  
+  This is defence in depth, and deliberately partial: `SettleResponse` carries
+  no `payTo`, so a settlement that credited a different payee for the same
+  transaction bytes remains undetectable from the seller. That case belongs to
+  the facilitator, which must bind a cached settle result to the caller's
+  requirements; it has been reported upstream.
+- 89b7970: Move to zod 4 (`^4.6.7`).
+  
+  **Breaking for consumers that use core's schemas directly.** `@sui-x402/core`
+  exports its zod schemas (`PaymentRequirements`, `PaymentPayload`,
+  `PaymentRequired`, `SettleResponse`, `Supported`, …) and their declaration
+  files now reference zod 4 types. Code that composes them with its own schemas
+  (`.extend`, `.merge`, `z.object({ … PaymentPayload … })`, `z.ZodType<…>`
+  annotations) must itself use zod 4; mixing in zod 3 schemas no longer
+  typechecks. Consumers that only call the seller core, the header codec or the
+  middleware are unaffected.
+  
+  Validation behaviour is unchanged: unknown keys are still stripped from the
+  validated value while `decodeHeaderVerbatim` keeps the raw document for
+  byte-for-byte relay, and record fields (`extra`, `extensions`, `signers`)
+  still accept any string keys.
+
 ## 0.1.0
 
 ### Minor Changes
