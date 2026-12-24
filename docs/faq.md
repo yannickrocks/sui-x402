@@ -35,7 +35,8 @@ deliberate steps; nothing defaults to mainnet.
 
 Running a mainnet *facilitator* is a separate matter, and currently on hold: a
 pre-mainnet review of the pinned reference facilitator found defects that are
-reported upstream and unfixed
+reported upstream and since closed there as fixed or disabled, but the pin has not moved to
+the fixed code yet
 ([status](status.md#known-upstream-issues)).
 
 **Why gRPC?**
@@ -59,8 +60,8 @@ before serving by default, and certifies Hono, Express and Next.js adapters
 with one conformance suite. It works with any compliant facilitator or payer.
 t2000 supports gasless payments end to end. sui-x402 ships the payer half —
 building and signing sponsored payments through the gas station
-([guide](guides/gasless.md)) — but settling one needs an upstream facilitator
-change that is requested and not merged.
+([guide](guides/gasless.md)) — but the reference facilitator declined to settle
+sponsored payments, so there is no end-to-end path today.
 
 **Is the public demo working?**
 Yes. Its seller layer briefly answered `500` to valid payments because it

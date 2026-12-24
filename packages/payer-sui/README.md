@@ -73,9 +73,9 @@ const gasless = new SuiX402Payer({
 The sponsor fills gas only. Before signing, the payer verifies the sponsor
 changed nothing else: identical transaction kind, payer still the sender, a
 non-payer gas owner, sane budget, matching digest, and a fresh simulation
-crediting the seller in full. End-to-end sponsored _settlement_ additionally
-needs an upstream facilitator change that is not merged yet — until then the
-option is useful for testing and stays safely inert in production.
+crediting the seller in full. The reference facilitator does not settle
+sponsored payments, and current versions refuse them at `/verify`, so the
+option is useful only for testing.
 
 ## API
 

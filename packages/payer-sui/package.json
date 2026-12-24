@@ -29,7 +29,6 @@
   },
   "dependencies": {
     "@sui-x402/core": "workspace:*",
-    "zod": "^4.6.7",
     "@mysten/sui": "^2.38.0"
   }
 }

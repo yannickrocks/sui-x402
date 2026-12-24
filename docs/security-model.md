@@ -85,9 +85,8 @@ rather than hidden: the non-execution proof reads the payer's _payment_ coin
 never-executed — the payer bears no gas cost and any retry carries a fresh
 digest), and the transaction kind carries no epoch bound, so the sponsor's
 expiry policy applies; a sponsored payment's uniqueness comes from a random
-nonce input baked into the kind. Until settle-side support lands upstream,
-whether a given sponsored payment's expiration is bounded is verified live and
-recorded in the spec notes before the path is promoted.
+nonce input baked into the kind. The reference facilitator declined
+settle-side support, so this path has never been exercised end to end.
 
 ## What the seller defends against
 
@@ -119,8 +118,9 @@ Reusing it is not the same as assuming it is correct. A review of the pinned
 commit before any mainnet deployment found ten confirmed defects, two
 critical, reported as
 [sui-x402-facilitator#3](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/3)
-and unfixed at the time of writing. They are the reason a mainnet facilitator
-deployment is on hold. On testnet the exposure is play money; anyone pointing
+and closed upstream in September 2026 as fixed or disabled. The pin here still
+points at the reviewed commit, so the defects remain in this deployment, and a
+mainnet facilitator stays on hold until the newer code is reviewed and pinned. On testnet the exposure is play money; anyone pointing
 this at real funds should read that issue first.
 
 ## Residual risks
@@ -140,7 +140,7 @@ this at real funds should read that issue first.
   network must match and the amount must be at least what was asked — but
   `SettleResponse` carries no `payTo`, so a facilitator that credited a
   different payee for the same transaction bytes cannot be caught from here.
-  Upstream issue #3 finding A is exactly that case. The seller-side check is
+  Upstream issue #3 finding A, still present at the current pin, is exactly that case. The seller-side check is
   defence in depth, not a substitute for the facilitator binding a settlement
   to the requirements it was given.
 - **A trusted RPC endpoint is part of the trust base.** Verification believes

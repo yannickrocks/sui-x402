@@ -1,6 +1,5 @@
 ---
 "@sui-x402/core": minor
-"@sui-x402/payer-sui": patch
 ---
 
 Move to zod 4 (`^4.6.7`).
@@ -18,6 +17,3 @@ Validation behaviour is unchanged: unknown keys are still stripped from the
 validated value while `decodeHeaderVerbatim` keeps the raw document for
 byte-for-byte relay, and record fields (`extra`, `extensions`, `signers`)
 still accept any string keys.
-
-`@sui-x402/payer-sui` only bumps its zod dependency; its public API is
-unchanged.

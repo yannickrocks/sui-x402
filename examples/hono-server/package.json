@@ -10,8 +10,8 @@
   "dependencies": {
     "@sui-x402/hono": "workspace:*",
     "@sui-x402/core": "workspace:*",
-    "@hono/node-server": "^2.0.0",
-    "hono": "^4.13.14"
+    "@hono/node-server": "^2.2.0",
+    "hono": "^4.13.28"
   },
   "devDependencies": {
     "@sui-x402/payer-sui": "workspace:*",
