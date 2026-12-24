@@ -55,28 +55,6 @@ const capped = new SuiX402Payer({
 });
 ```
 
-### Gasless (sponsored) payments
-
-A payer holding USDC but zero SUI can pay through the facilitator's gas
-station. Off by default; the gas station must be the same facilitator
-deployment the seller settles through ([guide](../../docs/guides/gasless.md)):
-
-```ts
-const gasless = new SuiX402Payer({
-  client,
-  signer: ed25519SignerFromEnv(),
-  gasless: "auto", // self-funded when SUI allows; sponsored when only gas is missing
-  gasStation: process.env.GAS_STATION_URL!, // a URL, not a secret
-});
-```
-
-The sponsor fills gas only. Before signing, the payer verifies the sponsor
-changed nothing else: identical transaction kind, payer still the sender, a
-non-payer gas owner, sane budget, matching digest, and a fresh simulation
-crediting the seller in full. The reference facilitator does not settle
-sponsored payments, and current versions refuse them at `/verify`, so the
-option is useful only for testing.
-
 ## API
 
 Everything exported from the package entry point.

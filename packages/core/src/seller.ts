@@ -78,8 +78,6 @@ export interface SellerOptions {
   onSettleFailure?: (failure: SettleFailure) => void;
   /** A successful settlement; in fast mode this is the seller's only record of it. */
   onSettled?: (settle: SettleResponse) => void;
-  /** Merged into `PaymentRequirements.extra`. Opt-in; sellers that omit it are unchanged. */
-  extra?: Record<string, unknown>;
 }
 
 export interface SellerRequest {
@@ -174,7 +172,7 @@ const buildRequirements = (options: SellerOptions): PaymentRequirements => {
     asset: options.asset,
     payTo: options.payTo,
     maxTimeoutSeconds: options.maxTimeoutSeconds ?? DEFAULT_MAX_TIMEOUT_SECONDS,
-    extra: { ...options.extra },
+    extra: {},
   });
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];

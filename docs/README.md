@@ -16,7 +16,6 @@
 | --------------------------------------------- | ------------------------------------------------------------ |
 | [Guide: sell](guides/sell.md)                 | Hono, Express and Next.js adapters, configuration, responses |
 | [Guide: pay](guides/pay.md)                   | `SuiX402Payer`, signers, spend caps, receipts, errors        |
-| [Guide: gasless](guides/gasless.md)           | Sponsored payments: pay with zero SUI via the gas station    |
 | [Facilitator runbook](facilitator-runbook.md) | Run the reference facilitator locally or on Fly/Railway      |
 | [FAQ](faq.md)                                 | Short answers to recurring questions                         |
 
