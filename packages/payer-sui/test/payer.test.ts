@@ -671,3 +671,46 @@ describe("SuiX402Payer — a second 402", () => {
     expect(delays).toEqual([]);
   });
 });
+
+describe("SuiX402Payer: payment identifier", () => {
+  const declared = { info: { required: false }, schema: { type: "object" } };
+  const withIdentifier = (error?: string): PaymentRequired => ({
+    ...terms(undefined, error),
+    extensions: { "payment-identifier": declared },
+  });
+  const identifierOf = (call: FetchCall) => paymentOf(call).extensions?.["payment-identifier"];
+
+  it("adds a random ID when the seller supports one, outside the signed transaction", async () => {
+    const { payer, calls } = setup([required(withIdentifier()), new Response("paid")]);
+    await payer.fetch(URL_UNDER_TEST);
+    const call = at(calls, 1);
+    expect(identifierOf(call)).toEqual({
+      ...declared,
+      info: { required: false, id: expect.stringMatching(/^pay_[a-f0-9]{32}$/) },
+    });
+    expect(Object.keys(paymentOf(call).payload).sort()).toEqual(["signature", "transaction"]);
+  });
+
+  it("sends no extension when the seller did not ask for one", async () => {
+    const { payer, calls } = setup([required(terms()), new Response("paid")]);
+    await payer.fetch(URL_UNDER_TEST);
+    expect(rawPaymentOf(at(calls, 1))).not.toHaveProperty("extensions");
+  });
+
+  it("keeps the ID when it resends a payment", async () => {
+    const { payer, calls } = setup([required(withIdentifier()), new Response("", { status: 503 }), new Response("paid")]);
+    await payer.fetch(URL_UNDER_TEST);
+    expect(signatureHeader(at(calls, 2))).toBe(signatureHeader(at(calls, 1)));
+  });
+
+  it("uses a new ID when it signs a new payment", async () => {
+    const { payer, calls } = setup([
+      required(withIdentifier()),
+      required(withIdentifier("invalid_transaction_state")),
+      new Response("paid"),
+    ]);
+    await payer.fetch(URL_UNDER_TEST);
+    expect(identifierOf(at(calls, 2))).toBeDefined();
+    expect(identifierOf(at(calls, 2))).not.toEqual(identifierOf(at(calls, 1)));
+  });
+});

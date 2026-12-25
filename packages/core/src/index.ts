@@ -184,6 +184,8 @@ export const retryHint = (code: string): RetryHint => {
 export const HEADER_PAYMENT_REQUIRED = "PAYMENT-REQUIRED";
 export const HEADER_PAYMENT_SIGNATURE = "PAYMENT-SIGNATURE";
 export const HEADER_PAYMENT_RESPONSE = "PAYMENT-RESPONSE";
+/** Key of the x402 extension that carries the buyer's private payment ID. */
+export const PAYMENT_IDENTIFIER = "payment-identifier";
 
 // Largest header we will decode. A max-size transaction plus envelope is
 // ~161 KB once base64'd; this matches the facilitator's 256 KB body cap, so
@@ -250,3 +252,4 @@ export const decodeHeader = <T>(s: string, schema: z.ZodType<T>): T =>
 
 // Last: `seller.ts` imports the schemas above, so they must be initialized first.
 export * from "./seller.js";
+export * from "./saved-answers.js";

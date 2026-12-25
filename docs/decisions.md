@@ -141,6 +141,18 @@ through one. Seventeen findings were raised; every one was fixed or are listed a
 fixing: timestamp expiry is unsupported, and "transaction not found" is not
 proof of non-execution.
 
+**D17 · A resent payment gets its saved answer only with the buyer's private ID.**
+Keying saved answers by payment alone was rejected: a settled transaction and
+its signature are public on Sui, so anyone could rebuild the header and collect
+the content. The x402 `payment-identifier` extension adds a random ID that never
+goes on chain, and both must match, along with the method, URL and body. The
+layer sits in front of the paywall and never verifies or settles. When it cannot
+tell whether a buyer was charged it keeps a record for the seller instead of
+guessing. It relies on `PAYMENT-RESPONSE` to know that a settlement was
+attempted, so the seller now sends that header on failed settlements too. Only
+those records are permanent; others expire, or anyone could fill the store with
+payments that were never settled.
+
 ## Evidence
 
 - Wire schemas are derived from captured live facilitator responses

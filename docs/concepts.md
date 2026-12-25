@@ -8,7 +8,7 @@ x402 v2 defines two headers and one document.
 |---|---|---|
 | `PAYMENT-REQUIRED` | server → client, on a `402` | base64 JSON: the terms (`accepts[]`), the resource, an optional `error` |
 | `PAYMENT-SIGNATURE` | client → server, on the retry | base64 JSON: the accepted terms echoed back and the signed payment |
-| `PAYMENT-RESPONSE` | server → client, on success | base64 JSON: the facilitator's settlement result (digest, payer, amount) |
+| `PAYMENT-RESPONSE` | server → client, after a settlement attempt | base64 JSON: the settlement result (digest, payer, amount), or `success: false` with the reason |
 
 On Sui the scheme is `exact`: the payment is a complete, signed Sui transaction
 that transfers exactly `amount` of `asset` to `payTo`. The facilitator checks it

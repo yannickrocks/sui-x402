@@ -413,7 +413,12 @@ export function createSeller(options: SellerOptions): Seller {
         reportOutcome(pending);
         throw e;
       });
-      settle = retried.success || retried.transaction !== "" ? retried : pending;
+      const isStillUnclear =
+        !retried.success &&
+        (retried.transaction === "" ||
+          retried.errorReason === "duplicate_settlement" ||
+          MAYBE_SETTLED_REASONS.has(retried.errorReason ?? ""));
+      settle = isStillUnclear ? pending : retried;
     }
     reportOutcome(settle);
     return settle;
@@ -438,6 +443,23 @@ export function createSeller(options: SellerOptions): Seller {
     }
   };
 
+  const withFailedSettlement = (
+    decision: SellerDecision,
+    errorReason: string,
+    transaction: string
+  ): SellerDecision => ({
+    ...decision,
+    headers: {
+      ...decision.headers,
+      [HEADER_PAYMENT_RESPONSE]: encodeHeader({
+        success: false,
+        errorReason,
+        transaction,
+        network: requirements.network,
+      }),
+    },
+  });
+
   /** Strict path: settled before anything is served. */
   const settleNow = async (
     url: string,
@@ -450,13 +472,16 @@ export function createSeller(options: SellerOptions): Seller {
       if (!(e instanceof FacilitatorError)) throw e;
       // The payer resends the identical payload; the facilitator dedupes by
       // digest, so a retry cannot pay twice.
-      return unavailable(e);
+      return withFailedSettlement(unavailable(e), "unexpected_settle_error", "");
     }
-    if (!accepted(settle))
-      return askForPayment(
-        url,
-        settle.errorReason ?? "unexpected_settle_error"
+    if (!accepted(settle)) {
+      const reason = settle.errorReason ?? "unexpected_settle_error";
+      return withFailedSettlement(
+        askForPayment(url, reason),
+        reason,
+        settle.transaction
       );
+    }
     return {
       kind: "fulfill",
       headers: { [HEADER_PAYMENT_RESPONSE]: encodeHeader(settle) },

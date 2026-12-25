@@ -117,6 +117,12 @@ is returned to you as-is. `fetchWithReceipt` also returns `sent` — the digest
 and offer of the payment that went out — so a paid-but-rejected request is
 never mistaken for one that was never paid.
 
+**Payment ID.** When the seller's `402` declares the x402 `payment-identifier`
+extension, each signed payment carries a new random ID in the header, outside
+the transaction. A seller can use it to return a saved answer to a resent
+payment. Treat the `PAYMENT-SIGNATURE` header as a secret: whoever has it can
+collect that answer.
+
 **Chain identity.** The payer refuses to build unless the chain its client is
 connected to (`getChainIdentifier`) is the one the offer's `network` names.
 Only `sui:testnet` is pinned (`CHAIN_IDENTIFIERS`); to pay on any other network

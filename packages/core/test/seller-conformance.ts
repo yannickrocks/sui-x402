@@ -404,6 +404,31 @@ export function runSellerConformance(target: ConformanceTarget): void {
       return { ...started, document, response, settled, failures };
     };
 
+    it.each<[string, Reply[], number, Record<string, unknown>]>([
+      ["was refused", [settleAnswer("insufficient_funds", "")], 402, { errorReason: "insufficient_funds", transaction: "" }],
+      ["stays pending", [PENDING, PENDING], 402, { errorReason: "settlement_pending", transaction: DIGEST }],
+      ["does not match the offer", [jsonReply({ ...SETTLE_OK, amount: "1" })], 402, { errorReason: "unexpected_settle_error", transaction: DIGEST }],
+      ["cannot be reached", [{ throws: "socket hang up" }], 503, { errorReason: "unexpected_settle_error", transaction: "" }],
+    ])("strict: PAYMENT-RESPONSE reports the failure when the settlement %s", async (_name, settle, status, expected) => {
+      const { response } = await payOnce(settle);
+
+      expect(response.status).toBe(status);
+      const header = decodeHeader(must(response.headers.get(HEADER_PAYMENT_RESPONSE)), SettleResponse);
+      expect(header).toMatchObject({ success: false, network: live.network, ...expected });
+    });
+
+    it.each<[string, Reply]>([
+      ["refuses the payment", jsonReply({ isValid: false, invalidReason: "invalid_payload" })],
+      ["cannot be reached", { throws: "socket hang up" }],
+    ])("sends no PAYMENT-RESPONSE when verify %s", async (_name, verify) => {
+      const { server } = await start({ verify });
+      const response = await server.request("/paid/whales", {
+        headers: { [HEADER_PAYMENT_SIGNATURE]: encodeHeader(paymentDocument()) },
+      });
+
+      expect(response.headers.get(HEADER_PAYMENT_RESPONSE)).toBeNull();
+    });
+
     it("strict: retries a pending settle once with the identical body and delivers when it succeeds", async () => {
       const { response, calls, order, document, settled, failures } = await payOnce([PENDING, jsonReply(SETTLE_OK)]);
 
@@ -419,16 +444,16 @@ export function runSellerConformance(target: ConformanceTarget): void {
       expect(failures).toEqual([]);
     });
 
-    it.each(["settlement_pending", "duplicate_settlement"])(
-      "strict: withholds the content when the retried settle answers %s",
+    it.each(["settlement_pending", "duplicate_settlement", "invalid_exact_sui_payload_already_executed"])(
+      "strict: withholds the content and stays pending when the retried settle answers %s",
       async (reason) => {
         const { response, server, order, failures } = await payOnce([PENDING, settleAnswer(reason)]);
 
         expect(response.status).toBe(402);
-        expect((await expectTerms(response, "/paid/whales")).error).toBe(reason);
+        expect((await expectTerms(response, "/paid/whales")).error).toBe("settlement_pending");
         expect(server.handlerCalls()).toBe(0);
         expect(order).toEqual(["/verify", "/settle", "/settle"]);
-        expect(failures).toEqual([{ reason, payer: PAYER, digest: DIGEST }]);
+        expect(failures).toEqual([{ reason: "settlement_pending", payer: PAYER, digest: DIGEST }]);
       },
     );
 
