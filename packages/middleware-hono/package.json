@@ -1,6 +1,6 @@
 {
   "name": "@sui-x402/hono",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "x402 payment middleware for Hono on Sui",
   "keywords": [
     "x402",
