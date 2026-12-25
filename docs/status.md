@@ -113,12 +113,14 @@ version deployed from here. **A mainnet facilitator deployment is on hold until
 the new code is reviewed and pinned.** Everything else for it is ready: the endpoint pair, the
 alerting, and the offline enable and rollback rehearsals.
 
-Moving the pin also needs SDK work first: newer versions answer a repeated or
-unconfirmed settlement with reason codes the seller and payer here do not
-handle yet (`invalid_exact_sui_payload_already_executed`,
-`duplicate_settlement`, `settlement_pending`). They also require an expiration
-with both epochs set, which `@sui-x402/payer-sui` 0.1.0 does not send; 0.1.1
-and 0.2.0 do.
+Newer facilitator versions answer a repeated or unconfirmed settlement with three more
+reason codes (`invalid_exact_sui_payload_already_executed`,
+`duplicate_settlement`, `settlement_pending`). Releases after 0.2.0 handle them:
+the seller retries a pending settlement once, and asks `/settle` about a resent
+payment that `/verify` calls already executed. In strict mode, and for such a
+resent payment in either mode, it delivers only on a matching success. The payer
+never signs a second payment on any of the three. Newer versions also require an expiration with both epochs set, which
+`@sui-x402/payer-sui` 0.1.0 does not send; 0.1.1 and 0.2.0 do.
 
 Separately, sponsored settlement was requested as
 [sui-x402-facilitator#4](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/4)

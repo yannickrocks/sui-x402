@@ -93,7 +93,7 @@ type Reply = { status: number; json: unknown } | { status: number; text: string 
 
 interface Script {
   verify: Reply;
-  settle?: Reply;
+  settle?: Reply | Reply[];
 }
 
 const jsonReply = (json: unknown, status = 200): Reply => ({ status, json });
@@ -116,7 +116,9 @@ const scriptedFacilitator = (script: Script, order: string[]) => {
     const body: unknown = JSON.parse(String(init?.body ?? "null"));
     calls.push({ path, body });
     order.push(path);
-    const reply = path === "/settle" ? script.settle : script.verify;
+    const settles = calls.filter((call) => call.path === "/settle").length;
+    const settle = Array.isArray(script.settle) ? script.settle[settles - 1] : script.settle;
+    const reply = path === "/settle" ? settle : script.verify;
     if (reply === undefined) throw new Error(`conformance: nothing scripted for ${path}`);
     if ("throws" in reply) throw new TypeError(reply.throws);
     if ("text" in reply) return new Response(reply.text, { status: reply.status });
@@ -382,6 +384,150 @@ export function runSellerConformance(target: ConformanceTarget): void {
       expect(await response.text()).toBe(HANDLER_BODY);
       await waitUntil(() => failures.length === 1);
       expect(failures[0]).toEqual({ reason: "invalid_transaction_state", payer: PAYER, digest: null });
+    });
+
+    const settleAnswer = (errorReason: string, transaction = DIGEST): Reply =>
+      jsonReply({ success: false, errorReason, payer: PAYER, transaction, network: live.network });
+    const PENDING = settleAnswer("settlement_pending");
+
+    const payOnce = async (settle: Reply[], overrides: Partial<SellerOptions> = {}) => {
+      const settled: SettleResponse[] = [];
+      const failures: { reason: string; payer: string | null; digest: string | null }[] = [];
+      const started = await start(
+        { verify: jsonReply({ isValid: true, payer: PAYER }), settle },
+        { onSettled: (s) => settled.push(s), onSettleFailure: (f) => failures.push(f), ...overrides },
+      );
+      const document = paymentDocument();
+      const response = await started.server.request("/paid/whales", {
+        headers: { [HEADER_PAYMENT_SIGNATURE]: encodeHeader(document) },
+      });
+      return { ...started, document, response, settled, failures };
+    };
+
+    it("strict: retries a pending settle once with the identical body and delivers when it succeeds", async () => {
+      const { response, calls, order, document, settled, failures } = await payOnce([PENDING, jsonReply(SETTLE_OK)]);
+
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(HANDLER_BODY);
+      expect(decodeHeader(must(response.headers.get(HEADER_PAYMENT_RESPONSE)), SettleResponse)).toEqual(SETTLE_OK);
+      expect(order).toEqual(["/verify", "/settle", "/settle", "handler"]);
+      expect(calls.slice(1)).toEqual([
+        { path: "/settle", body: facilitatorBody(document) },
+        { path: "/settle", body: facilitatorBody(document) },
+      ]);
+      expect(settled).toEqual([SETTLE_OK]);
+      expect(failures).toEqual([]);
+    });
+
+    it.each(["settlement_pending", "duplicate_settlement"])(
+      "strict: withholds the content when the retried settle answers %s",
+      async (reason) => {
+        const { response, server, order, failures } = await payOnce([PENDING, settleAnswer(reason)]);
+
+        expect(response.status).toBe(402);
+        expect((await expectTerms(response, "/paid/whales")).error).toBe(reason);
+        expect(server.handlerCalls()).toBe(0);
+        expect(order).toEqual(["/verify", "/settle", "/settle"]);
+        expect(failures).toEqual([{ reason, payer: PAYER, digest: DIGEST }]);
+      },
+    );
+
+    it.each<[string, string]>([
+      ["duplicate_settlement", DIGEST],
+      ["settlement_pending", ""],
+    ])("does not retry or deliver on %s with digest %j", async (reason, transaction) => {
+      const { response, server, order } = await payOnce([settleAnswer(reason, transaction)]);
+
+      expect(response.status).toBe(402);
+      expect((await expectTerms(response, "/paid/whales")).error).toBe(reason);
+      expect(server.handlerCalls()).toBe(0);
+      expect(order).toEqual(["/verify", "/settle"]);
+    });
+
+    it("strict: a retried success that does not match the offer is withheld", async () => {
+      const { response, server, failures } = await payOnce([PENDING, jsonReply({ ...SETTLE_OK, amount: "1" })]);
+
+      expect(response.status).toBe(402);
+      expect(server.handlerCalls()).toBe(0);
+      expect(failures).toEqual([{ reason: "settlement_mismatch", payer: PAYER, digest: DIGEST }]);
+    });
+
+    it("strict: stays pending when the retry fails without a digest", async () => {
+      const { response, server, order, failures } = await payOnce([PENDING, settleAnswer("unexpected_settle_error", "")]);
+
+      expect(response.status).toBe(402);
+      expect((await expectTerms(response, "/paid/whales")).error).toBe("settlement_pending");
+      expect(server.handlerCalls()).toBe(0);
+      expect(order).toEqual(["/verify", "/settle", "/settle"]);
+      expect(failures).toEqual([{ reason: "settlement_pending", payer: PAYER, digest: DIGEST }]);
+    });
+
+    it("strict: answers 503 and keeps the digest on record when the retry cannot be reached", async () => {
+      const { response, server, failures } = await payOnce([PENDING, { throws: "socket hang up" }]);
+
+      expect(response.status).toBe(503);
+      expect(server.handlerCalls()).toBe(0);
+      expect(failures).toEqual([{ reason: "settlement_pending", payer: PAYER, digest: DIGEST }]);
+    });
+
+    it.each(["strict", "fast"] as const)(
+      "%s: delivers a resent payment that verify calls already executed when settle confirms it",
+      async (mode) => {
+        const { server, order } = await start(
+          {
+            verify: jsonReply({ isValid: false, invalidReason: "invalid_exact_sui_payload_already_executed" }),
+            settle: jsonReply(SETTLE_OK),
+          },
+          { mode },
+        );
+        const response = await server.request("/paid/whales", {
+          headers: { [HEADER_PAYMENT_SIGNATURE]: encodeHeader(paymentDocument()) },
+        });
+
+        expect(response.status).toBe(200);
+        expect(order).toEqual(["/verify", "/settle", "handler"]);
+      },
+    );
+
+    it.each(["strict", "fast"] as const)(
+      "%s: withholds the content from an already executed payment that settle calls a duplicate",
+      async (mode) => {
+        const { server, order } = await start(
+          {
+            verify: jsonReply({ isValid: false, invalidReason: "invalid_exact_sui_payload_already_executed" }),
+            settle: settleAnswer("duplicate_settlement"),
+          },
+          { mode },
+        );
+        const response = await server.request("/paid/whales", {
+          headers: { [HEADER_PAYMENT_SIGNATURE]: encodeHeader(paymentDocument()) },
+        });
+
+        expect(response.status).toBe(402);
+        expect((await expectTerms(response, "/paid/whales")).error).toBe("duplicate_settlement");
+        expect(server.handlerCalls()).toBe(0);
+        expect(order).toEqual(["/verify", "/settle"]);
+      },
+    );
+
+    it("fast: retries a pending settle and reports only the success", async () => {
+      const { response, order, settled, failures } = await payOnce([PENDING, jsonReply(SETTLE_OK)], { mode: "fast" });
+
+      expect(response.status).toBe(200);
+      await waitUntil(() => settled.length === 1);
+      expect(order).toEqual(["/verify", "handler", "/settle", "/settle"]);
+      expect(failures).toEqual([]);
+    });
+
+    it.each<[string, Reply]>([
+      ["is still pending", PENDING],
+      ["cannot be reached", { throws: "socket hang up" }],
+    ])("fast: reports the pending settlement once when the retry %s", async (_name, retry) => {
+      const { order, settled, failures } = await payOnce([PENDING, retry], { mode: "fast" });
+
+      await waitUntil(() => failures.length === 1 && order.length === 4);
+      expect(failures).toEqual([{ reason: "settlement_pending", payer: PAYER, digest: DIGEST }]);
+      expect(settled).toEqual([]);
     });
 
     it("relays a payment whose accepted terms name another network — the facilitator decides, not the seller", async () => {

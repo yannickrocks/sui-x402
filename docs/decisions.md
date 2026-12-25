@@ -78,12 +78,13 @@ as soon as verification passes and reports settlement only through
 `onSettled` / `onSettleFailure`. Express settles on `finish` or `close`, so a
 client that aborts mid-body is still settled.
 
-**D13 · `invalid_transaction_state` from `/verify` falls through to `/settle`.**
-The facilitator's `/verify` rejects an already-executed payment with that
-code while `/settle` reconstructs the prior settlement. Without the
+**D13 · A payment `/verify` calls executed falls through to `/settle`.**
+The facilitator's `/verify` rejects an already-executed payment with
+`invalid_transaction_state` (newer versions:
+`invalid_exact_sui_payload_already_executed`) while `/settle` reconstructs the prior settlement. Without the
 fallthrough, a payer resending after a lost settle response could never
-redeem a payment it had made. The seller now settles on that one code and
-fulfils only on `success: true`.
+redeem a payment it had made. The seller now settles on those two codes and
+fulfils only on `success: true`; `duplicate_settlement` is not proof of payment.
 
 **D14 · Withdrawn: sponsored payments through the facilitator's gas station.**
 An unreleased `gasless` payer option let the facilitator's Enoki gas station

@@ -40,6 +40,10 @@ const DEFAULT_VERIFY_TIMEOUT_MS = 10_000;
 /** Added to the payment window so a settle is not abandoned while the facilitator is still broadcasting. */
 const SETTLE_TIMEOUT_HEADROOM_MS = 10_000;
 const JSON_CONTENT_TYPE = "application/json";
+const MAYBE_SETTLED_REASONS = new Set([
+  "invalid_transaction_state",
+  "invalid_exact_sui_payload_already_executed",
+]);
 
 export interface SettleFailure {
   /**
@@ -374,8 +378,7 @@ export function createSeller(options: SellerOptions): Seller {
     return BigInt(settle.amount) >= BigInt(requirements.amount);
   };
 
-  const settleAndReport = async (body: unknown): Promise<SettleResponse> => {
-    const settle = await post("/settle", body, SettleResponse, settleTimeoutMs);
+  const reportOutcome = (settle: SettleResponse): void => {
     if (accepted(settle)) report(() => onSettled?.(settle));
     else {
       report(() =>
@@ -390,6 +393,29 @@ export function createSeller(options: SellerOptions): Seller {
         })
       );
     }
+  };
+
+  const settleAndReport = async (
+    body: unknown,
+    isInBackground = false
+  ): Promise<SettleResponse> => {
+    const attempt = (): Promise<SettleResponse> =>
+      post("/settle", body, SettleResponse, settleTimeoutMs);
+    let settle = await attempt();
+    if (
+      !settle.success &&
+      settle.errorReason === "settlement_pending" &&
+      settle.transaction !== ""
+    ) {
+      const pending = settle;
+      const retried = await attempt().catch((e: unknown) => {
+        if (isInBackground) return pending;
+        reportOutcome(pending);
+        throw e;
+      });
+      settle = retried.success || retried.transaction !== "" ? retried : pending;
+    }
+    reportOutcome(settle);
     return settle;
   };
 
@@ -398,7 +424,7 @@ export function createSeller(options: SellerOptions): Seller {
     body: unknown
   ): Promise<SettleResponse | null> => {
     try {
-      const settle = await settleAndReport(body);
+      const settle = await settleAndReport(body, true);
       return accepted(settle) ? settle : null;
     } catch (e) {
       report(() =>
@@ -472,16 +498,13 @@ export function createSeller(options: SellerOptions): Seller {
       return unavailable(e);
     }
     if (!verify.isValid) {
-      // "invalid_transaction_state" is also what an already-executed payment
-      // gets from /verify — a payer resending after a lost settle response.
-      // Only /settle can tell, because it reconstructs a prior settlement
-      // from chain; a genuinely stale transaction fails there too.
-      if (verify.invalidReason !== "invalid_transaction_state") {
-        return askForPayment(
-          request.url,
-          verify.invalidReason ?? "invalid_payload"
-        );
-      }
+      // An already-executed payment gets one of these from /verify — a payer
+      // resending after a lost settle response. Only /settle can tell, because
+      // it looks for a prior settlement on chain; a genuinely stale
+      // transaction fails there too.
+      const reason = verify.invalidReason ?? "invalid_payload";
+      if (!MAYBE_SETTLED_REASONS.has(reason))
+        return askForPayment(request.url, reason);
       return settleNow(request.url, body);
     }
 
