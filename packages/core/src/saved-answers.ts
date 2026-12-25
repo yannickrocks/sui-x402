@@ -384,7 +384,7 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
       update(() => store.finish({ ...record, state: "unresolved", expiresAt, rerun }));
 
     let response: Response;
-    let settle: SettleResponse | null;
+    let settle: SettleResponse | null = null;
     let answer: SavedAnswer | null = null;
     try {
       response = await run();
@@ -395,6 +395,7 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
         origin === undefined ||
         payment.hasSettleFirstPaywall ||
         payment.settled !== null ||
+        settle !== null ||
         previous?.expiresAt === null;
       await keepUnresolved(canBeCharged ? null : now() + ttlMs, rerunAfter(true));
       throw error;

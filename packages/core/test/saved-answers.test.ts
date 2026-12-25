@@ -281,6 +281,14 @@ describe("saved answers: payments with no clear outcome", () => {
     expect(unresolved()).toHaveLength(1);
   });
 
+  it("keeps a settled payment for good when its answer breaks off, whoever settled it", async () => {
+    const { answers, unresolved } = setup();
+    const body = new ReadableStream({ pull: (controller) => controller.error(new Error("cut off")) });
+    const run = async () => new Response(body, { headers: settleHeader({ success: true }) });
+    await expect(answers.handle(request({ origin: {} }), run)).rejects.toThrow("cut off");
+    expect(unresolved()).toMatchObject([PERMANENT]);
+  });
+
   it("lets a resend reach the seller and saves the answer if it succeeds", async () => {
     const { answers, unresolved } = setup();
     await answers.handle(request(), async () => settleFailed("settlement_pending"));
