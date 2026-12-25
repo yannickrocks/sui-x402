@@ -597,6 +597,21 @@ describe("SuiX402Payer — a second 402", () => {
     expect(signed()).toBe(1);
   });
 
+  it.each(["invalid_exact_sui_payload_already_executed", "duplicate_settlement", "settlement_pending"])(
+    "never signs a second payment on %s",
+    async (reason) => {
+      const { payer, calls, signed } = setup([required(terms()), required(terms(undefined, reason))]);
+
+      const err = await rejectsWith(payer.fetch(URL_UNDER_TEST), PaymentRejectedError);
+
+      expect(err.reason).toBe(reason);
+      expect(err.retryHint).toBe("none");
+      expect(err.message).toContain(reason);
+      expect(calls).toHaveLength(2);
+      expect(signed()).toBe(1);
+    },
+  );
+
   it("throws on a terminal reason code, leaving the seller's response readable", async () => {
     const rejection = required(terms(undefined, "insufficient_funds"));
     const { payer, calls, signed } = setup([required(terms()), rejection]);

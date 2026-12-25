@@ -43,6 +43,9 @@ describe("retryHint", () => {
     ["insufficient_funds", "none"],
     ["invalid_exact_sui_payload_signature", "none"],
     ["unknown_future_code", "none"],
+    ["invalid_exact_sui_payload_already_executed", "none"],
+    ["duplicate_settlement", "none"],
+    ["settlement_pending", "none"],
   ])("%s → %s", (code, hint) => {
     expect(retryHint(code)).toBe(hint);
   });

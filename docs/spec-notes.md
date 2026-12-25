@@ -62,7 +62,9 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
    `extra.maxGasBudget`, empty gas payment), since the reference facilitator
    declined to settle sponsored payments (sui-x402-facilitator#4); the spec reason-code
    renames (for example `invalid_exact_sui_payload_already_executed`) are
-   absent from the pinned upstream ERR table; `sui:devnet`, array signatures,
+   absent from the pinned upstream ERR table and so from `ReasonCode`, though
+   the seller and payer handle the repeated and pending settlement codes that
+   newer facilitator versions send; `sui:devnet`, array signatures,
    seller-side nonce derivation, address-balance gasless transfers, and
    exact-equality payTo credit (upstream uses `>=`) are unimplemented.
 
