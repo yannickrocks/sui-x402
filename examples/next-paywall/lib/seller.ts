@@ -1,7 +1,8 @@
 /**
- * One seller for the whole app, configured from the environment.
+ * One seller for the whole app, configured from the environment, and one
+ * store of saved answers, so a resent payment gets the same answer.
  */
-import { createSeller, type Seller } from "@sui-x402/next";
+import { createSeller, withSavedAnswers, withX402, type RouteHandler, type Seller } from "@sui-x402/next";
 import { SuiNetwork } from "@sui-x402/core";
 
 /** Circle's testnet USDC. */
@@ -28,3 +29,8 @@ export const sellerOptions = {
 } as const;
 
 export const seller: Seller = createSeller(sellerOptions);
+
+const saved = withSavedAnswers();
+const paywall = withX402(seller);
+
+export const paid = <Context>(handler: RouteHandler<Context>): RouteHandler<Context> => saved(paywall(handler));

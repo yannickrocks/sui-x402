@@ -1,6 +1,6 @@
 # @sui-x402/express
 
-x402 v2 paywall middleware for [Express](https://expressjs.com) 4, for the
+x402 v2 paywall middleware for [Express](https://expressjs.com) 4 and 5, for the
 `exact` scheme on Sui. Mount it on a route and that route is payable: unpaid
 requests get a 402 carrying your terms, paid ones reach your handler only after
 the facilitator has accepted the payment.
@@ -74,6 +74,66 @@ and coins can also be spent before settlement, so only use it for content you
 could afford to give away. Fast mode attaches no `PAYMENT-RESPONSE`; the outcome reaches only `onSettled` /
 `onSettleFailure`.
 
+## Resent payments
+
+If the connection drops after a buyer paid, the facilitator refuses the same
+payment a second time. `savedAnswers()` keeps each paid answer and returns it
+when the same payment arrives again for the same request. Your handler does not
+run again. Mount it before the paywall, `x402()` in strict mode or
+`paymentMiddleware` from `@x402/express`:
+
+```ts
+import { MemoryAnswerStore, savedAnswers, x402 } from "@sui-x402/express";
+
+const store = new MemoryAnswerStore();
+app.use("/paid", savedAnswers({ store }), x402(seller));
+```
+
+| The buyer sends                                         | Answer                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------- |
+| The same payment and ID again                           | The saved answer                                              |
+| The same ID with another URL, method, body or payment   | `409`                                                         |
+| A payment whose earlier outcome is unknown              | Goes to the paywall again; saved if it succeeds               |
+| A payment that another request is still processing      | Waits for it; `503` + `Retry-After` if on another instance    |
+| The same payment after its answer was too large to save | `409`                                                         |
+
+The ID is sent with the x402 `payment-identifier` extension and never written to
+the chain, so a payment copied from chain does not get your content.
+`@sui-x402/payer-sui` sends one from 0.3.0. A payment without an ID works as
+before and is not saved. Options, the `unresolved()` list of payments that need
+your attention, and the rules for a shared store are the same as for
+[`@sui-x402/hono`](../middleware-hono/README.md#resent-payments).
+
+Limits:
+
+- Fast mode is not supported: its answers carry no settlement, so they are never
+  saved.
+- The whole response is held in memory and sent once the answer is saved, so
+  streaming does not work on the routes it is mounted on.
+- A handler should always end its response, also after the client disconnected:
+  the answer is then saved as usual and a resend collects it.
+- A response that has still not ended ten minutes after a disconnect is given
+  up, and the payment stays on `store.unresolved()` until you delete it. A resend
+  waits until the payment is given up (ten minutes after the disconnect), then
+  goes to the paywall again.
+- `res.sendFile()` and `stream.pipe(res)` stop when the client disconnects and
+  never end the response, so the answer of a buyer who disconnects during one of
+  them is not saved and the payment ends on `unresolved()`.
+- An answer over `maxAnswerBytes` (256 KiB) is not saved: a buyer who
+  disconnects before receiving it cannot collect it, and the payment is not on
+  `unresolved()`. Raise the limit if your answers are large.
+- `express.json()` and other body parsers work before or after it. Mounted
+  before, the parsed `req.body` stands for the request body, so mount parsers
+  that keep part of the body elsewhere (multipart uploads) after it.
+- Mounted first, it reads the request body before the payment is checked. A
+  request with a payment ID and a body over `maxBodyBytes` (1 MiB) gets a `413`,
+  and the payment is not taken. Mounted after a body parser, set a limit on the
+  parser too, and raise `maxBodyBytes` if the parser accepts more than 1 MiB.
+- Express 4 does not catch a rejected `async` handler, so its response never
+  ends. Pass errors to `next()`.
+- If your handler fails after the payment settled, a resend gets a `402`. The
+  payment stays on `store.unresolved()` for you to deliver or refund.
+
 ## Node's 16 KiB header limit
 
 A `PAYMENT-SIGNATURE` header carries a complete signed transaction and routinely
@@ -90,6 +150,15 @@ createServer({ maxHeaderSize: 262_144 }, app).listen(3000);
 `app.listen()` gives you no way to set this, so use `createServer` as above, or
 start the process with `node --max-http-header-size=262144`. Reverse proxies
 have their own limits (nginx: `large_client_header_buffers`).
+
+## API
+
+| Export                     | What it is                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `x402(options \| seller)`  | Makes the routes it is mounted on payable.                                     |
+| `savedAnswers(options?)`   | Returns the saved answer when a payment is resent. Mount it before the paywall. |
+| `MemoryAnswerStore`        | Single-process store, with `unresolved()` for payments that need attention.    |
+| `createSeller`             | From `@sui-x402/core`; build one seller and share it across routes.            |
 
 ## Testnet by default
 

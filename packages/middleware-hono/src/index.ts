@@ -20,9 +20,11 @@
 import type { MiddlewareHandler } from "hono";
 import {
   HEADER_PAYMENT_SIGNATURE,
+  cookiesToAdd,
   createSavedAnswers,
   createSeller,
   isSeller,
+  readBodyUpTo,
   type SavedAnswersOptions,
   type Seller,
   type SellerOptions,
@@ -78,8 +80,10 @@ export function savedAnswers(options?: SavedAnswersOptions): MiddlewareHandler {
         method: c.req.method,
         url: c.req.url,
         paymentSignature: c.req.header(HEADER_PAYMENT_SIGNATURE) ?? null,
-        readBody: async () =>
-          new Uint8Array(await (c.req.raw.bodyUsed ? c.req : c.req.raw.clone()).arrayBuffer()),
+        readBody: async (maxBytes) =>
+          c.req.raw.bodyUsed
+            ? new Uint8Array(await c.req.arrayBuffer())
+            : readBodyUpTo(c.req.raw.clone().body, maxBytes),
       },
       async () => {
         hasRun = true;
@@ -91,12 +95,9 @@ export function savedAnswers(options?: SavedAnswersOptions): MiddlewareHandler {
     else {
       const outer = c.res.headers;
       outer.delete("cache-control");
-      const currentNames = new Set(outer.getSetCookie().map(cookieName));
-      for (const cookie of answer.headers.getSetCookie())
-        if (!currentNames.has(cookieName(cookie))) outer.append("set-cookie", cookie);
+      for (const cookie of cookiesToAdd(answer.headers.getSetCookie(), outer.getSetCookie()))
+        outer.append("set-cookie", cookie);
     }
     c.res = answer;
   };
 }
-
-const cookieName = (cookie: string): string => cookie.slice(0, cookie.indexOf("="));

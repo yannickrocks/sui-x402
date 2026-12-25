@@ -33,11 +33,67 @@ export const GET = paywall(async () => Response.json({ symbol: "SUI", quote: "â€
 An agent pays it with `@sui-x402/payer-sui`; `curl -i` shows the 402 and its
 `PAYMENT-REQUIRED` header.
 
+## Resent payments
+
+If the connection drops after a buyer paid, the facilitator refuses the same
+payment a second time. `withSavedAnswers()` keeps each paid answer and returns it
+when the same payment arrives again for the same request. Your handler does not
+run again. Wrap it around the paywall, `withX402` in strict mode or `withX402`
+from `@x402/next`:
+
+```ts
+// lib/paid.ts, shared by every paid route
+import { withSavedAnswers, withX402, type RouteHandler } from "@sui-x402/next";
+
+const saved = withSavedAnswers();
+const paywall = withX402(seller);
+export const paid = <Context>(handler: RouteHandler<Context>) => saved(paywall(handler));
+```
+
+| The buyer sends                                         | Answer                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------- |
+| The same payment and ID again                           | The saved answer                                              |
+| The same ID with another URL, method, body or payment   | `409`                                                         |
+| A payment whose earlier outcome is unknown              | Goes to the paywall again; saved if it succeeds               |
+| A payment that another request is still processing      | Waits for it; `503` + `Retry-After` if on another instance    |
+| The same payment after its answer was too large to save | `409`                                                         |
+
+The ID is sent with the x402 `payment-identifier` extension and never written to
+the chain, so a payment copied from chain does not get your content.
+`@sui-x402/payer-sui` sends one from 0.3.0. A payment without an ID works as
+before and is not saved. Options, the `unresolved()` list of payments that need
+your attention, and the rules for a shared store are the same as for
+[`@sui-x402/hono`](../middleware-hono/README.md#resent-payments).
+
+Limits:
+
+- Fast mode is not supported: its answers carry no settlement, so they are never
+  saved.
+- The default store is in memory, for one process. On serverless or with several
+  instances, pass a shared `store`.
+- `redirect()` and `notFound()` from `next/navigation` throw, which leaves the
+  payment on the unresolved list. Return `Response.redirect()` or a `404`
+  response instead.
+- A handler that throws behind `@x402/next` leaves a permanent record although
+  nothing was charged; return a `500` instead.
+- Cookies set through `cookies()` from `next/headers` are not saved.
+- Streaming does not work: the whole answer is read before it is sent.
+- The request body is read before the payment is checked. A request with a
+  payment ID and a body over `maxBodyBytes` (1 MiB) gets a `413`, and the payment
+  is not taken.
+- An answer over `maxAnswerBytes` (256 KiB) is not saved: a buyer who
+  disconnects before receiving it cannot collect it, and the payment is not on
+  `unresolved()`. Raise the limit if your answers are large.
+- If your handler fails after the payment settled, a resend gets a `402`. The
+  payment stays on `store.unresolved()` for you to deliver or refund.
+
 ## API
 
 | Export | Kind | What it is |
 |---|---|---|
 | `withX402(options \| seller)` | function | Returns a wrapper: `withX402(opts)(handler)` is a route handler that pays the wrapped one. |
+| `withSavedAnswers(options?)` | function | Returns a wrapper that gives a resent payment its saved answer. Goes around the paywall. |
+| `MemoryAnswerStore` | class | Single-process store, with `unresolved()` for payments that need attention. |
 | `RouteHandler<Context>` | type | `(request: Request, context: Context) => Response \| Promise<Response>` â€” what Next calls. |
 | `createSeller`, `Seller`, `SellerOptions` | re-export | From `@sui-x402/core`; build one seller and share it across routes. |
 

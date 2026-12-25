@@ -18,6 +18,7 @@ const PaymentIdentifier = z.object({
 });
 const DEFAULT_TTL_MS = 60 * 60 * 1000;
 const DEFAULT_MAX_ANSWER_BYTES = 256 * 1024;
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_MAX_RECORDS = 1000;
 const RETRY_AFTER_SECONDS = "5";
 const NOT_CHARGED_REASONS = new Set([
@@ -118,6 +119,17 @@ export interface SavedAnswerStore {
   delete(key: string): Promise<void>;
 }
 
+/**
+ * The saved cookies to send with the current ones: those the current response does not set.
+ * @internal
+ */
+export const cookiesToAdd = (saved: string[], current: string[]): string[] => {
+  const currentNames = new Set(current.map(cookieName));
+  return saved.filter((cookie) => !currentNames.has(cookieName(cookie)));
+};
+
+const cookieName = (cookie: string): string => cookie.slice(0, cookie.indexOf("="));
+
 const isPermanent = ({ state, expiresAt }: PaymentRecord): boolean =>
   state === "unresolved" && expiresAt === null;
 
@@ -193,6 +205,11 @@ export interface SavedAnswersOptions {
   ttlMs?: number;
   /** Larger answers are delivered but not saved. Defaults to 256 KiB. */
   maxAnswerBytes?: number;
+  /**
+   * Requests with a payment ID and a larger body get a `413`, before the
+   * payment is taken. Defaults to 1 MiB.
+   */
+  maxBodyBytes?: number;
   /** Called when the store fails. Defaults to `console.error`. */
   onStoreError?: (error: unknown) => void;
   now?: () => number;
@@ -202,7 +219,8 @@ export interface SavedAnswerRequest {
   method: string;
   url: string;
   paymentSignature: string | null;
-  readBody: () => Promise<Uint8Array<ArrayBuffer>>;
+  /** Resolves to null, without reading further, when the body is larger than `maxBytes`. */
+  readBody: (maxBytes: number) => Promise<Uint8Array<ArrayBuffer> | null>;
 }
 
 export interface SavedAnswers {
@@ -224,6 +242,7 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
   const now = options.now ?? Date.now;
   const store = options.store ?? new MemoryAnswerStore({ now });
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const maxAnswerBytes = options.maxAnswerBytes ?? DEFAULT_MAX_ANSWER_BYTES;
   const onStoreError =
     options.onStoreError ?? ((error) => console.error("saved answers: store failed", error));
@@ -289,7 +308,8 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
 
   return {
     async handle(request, run) {
-      const record = await recordOf(request, now());
+      const record = await recordOf(request, maxBodyBytes, now());
+      if (record === "body_too_large") return problem(413, "the request body is too large");
       if (record === null) return withIdentifierDeclared(await run());
       for (;;) {
         const current = running.get(record.key);
@@ -315,17 +335,47 @@ const chargeOf = (response: Response, settle: SettleResponse | null): "none" | "
   return settle.transaction === "" && NOT_CHARGED_REASONS.has(reason) ? "none" : "possible";
 };
 
-const recordOf = async (request: SavedAnswerRequest, startedAt: number): Promise<PaymentRecord | null> => {
+/**
+ * Reads a body, or returns null and stops once it is larger than `maxBytes`.
+ * @internal
+ */
+export const readBodyUpTo = async (
+  stream: ReadableStream<Uint8Array> | null,
+  maxBytes: number
+): Promise<Uint8Array<ArrayBuffer> | null> => {
+  if (stream === null) return new Uint8Array();
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return new Uint8Array(Buffer.concat(chunks));
+    size += value.byteLength;
+    if (size > maxBytes) {
+      void reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+};
+
+const recordOf = async (
+  request: SavedAnswerRequest,
+  maxBodyBytes: number,
+  startedAt: number
+): Promise<PaymentRecord | "body_too_large" | null> => {
   if (request.paymentSignature === null) return null;
   const payment = parseHeader(request.paymentSignature, PaymentPayload);
   const identifier = PaymentIdentifier.safeParse(payment?.extensions?.[PAYMENT_IDENTIFIER]);
   if (payment === null || !identifier.success) return null;
+  const requestBody = await request.readBody(maxBodyBytes);
+  if (requestBody === null || requestBody.byteLength > maxBodyBytes) return "body_too_large";
   const transactionBytes = Uint8Array.from(Buffer.from(payment.payload.transaction, "base64"));
   const { pathname, search } = new URL(request.url);
   const path = pathname + search;
   const [key, body, bytes] = await Promise.all([
     sha256(new TextEncoder().encode(identifier.data.info.id)),
-    request.readBody().then(sha256),
+    sha256(requestBody),
     sha256(transactionBytes),
   ]);
   const fingerprint = await sha256(

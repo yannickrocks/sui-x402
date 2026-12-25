@@ -13,13 +13,33 @@
  * lacks. Wrap route handlers, not `middleware.ts` — that file runs
  * on the edge.
  */
-import { HEADER_PAYMENT_SIGNATURE, createSeller, isSeller, type Seller, type SellerOptions } from "@sui-x402/core";
+import {
+  HEADER_PAYMENT_SIGNATURE,
+  createSavedAnswers,
+  createSeller,
+  isSeller,
+  readBodyUpTo,
+  type SavedAnswersOptions,
+  type Seller,
+  type SellerOptions,
+} from "@sui-x402/core";
 
-export { createSeller } from "@sui-x402/core";
-export type { Seller, SellerOptions } from "@sui-x402/core";
+export { MemoryAnswerStore, createSeller } from "@sui-x402/core";
+export type {
+  Claim,
+  PaymentRecord,
+  SavedAnswer,
+  SavedAnswerStore,
+  SavedAnswersOptions,
+  Seller,
+  SellerOptions,
+} from "@sui-x402/core";
 
 /** An App Router route handler; `context` is whatever Next passes (`{ params }`). */
-export type RouteHandler<Context = unknown> = (request: Request, context: Context) => Response | Promise<Response>;
+export type RouteHandler<Context = unknown, Req extends Request = Request> = (
+  request: Req,
+  context: Context
+) => Response | Promise<Response>;
 
 /**
  * Makes a route handler payable: `export const GET = withX402(options)(handler)`.
@@ -45,4 +65,28 @@ export function withX402(options: SellerOptions | Seller): <Context>(handler: Ro
     if (decision.settleAfter !== null) void decision.settleAfter();
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   };
+}
+
+/**
+ * Gives a buyer who resends a payment the answer they already paid for. Wrap it
+ * around the paywall, either `withX402` in strict mode or `withX402` from
+ * `@x402/next`: `withSavedAnswers()(withX402(seller)(handler))`. Routes that
+ * should share saved answers must share one `withSavedAnswers()`. The README
+ * lists its limits.
+ */
+export function withSavedAnswers(
+  options?: SavedAnswersOptions
+): <Context, Req extends Request = Request>(handler: RouteHandler<Context, Req>) => RouteHandler<Context, Req> {
+  const answers = createSavedAnswers(options);
+
+  return (handler) => (request, context) =>
+    answers.handle(
+      {
+        method: request.method,
+        url: request.url,
+        paymentSignature: request.headers.get(HEADER_PAYMENT_SIGNATURE),
+        readBody: (maxBytes) => readBodyUpTo(request.clone().body, maxBytes),
+      },
+      async () => handler(request, context)
+    );
 }
