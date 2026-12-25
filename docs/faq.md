@@ -35,8 +35,7 @@ deliberate steps; nothing defaults to mainnet.
 
 Running a mainnet *facilitator* is a separate matter, and currently on hold: a
 pre-mainnet review of the pinned reference facilitator found defects that are
-reported upstream and since closed there as fixed or disabled, but the pin has not moved to
-the fixed code yet
+reported upstream. The current pin fixes them for testnet use, with conditions
 ([status](status.md#known-upstream-issues)).
 
 **Why gRPC?**

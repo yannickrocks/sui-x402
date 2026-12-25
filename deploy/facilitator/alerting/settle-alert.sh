@@ -7,7 +7,7 @@
 # unchanged. Only the money-at-risk lines alert:
 #   "settle error:"                  post-broadcast/unexpected failure — funds
 #                                    may have moved while settle reported failure
-#   "executed but payTo received"    executed but underpaid
+#   "executed but payTo received"    executed for another amount
 #   "settle failed on-chain"         executed, failed on-chain
 # "settle rejected" is deliberately NOT matched: it is a pre-broadcast
 # rejection, benign and noisy.

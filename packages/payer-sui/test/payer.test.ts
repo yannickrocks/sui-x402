@@ -499,10 +499,14 @@ describe("SuiX402Payer — a second 402", () => {
     expect(signed()).toBe(2);
   });
 
-  it("rebuilds and resigns on invalid_transaction_state", async () => {
+  it.each([
+    "invalid_transaction_state",
+    "invalid_exact_sui_payload_simulation_failed",
+    "invalid_exact_sui_payload_invalid_expiration",
+  ])("rebuilds and resigns on %s", async (reason) => {
     const script: Scripted[] = [
       required(terms()),
-      required(terms(undefined, "invalid_transaction_state")),
+      required(terms(undefined, reason)),
       new Response("paid", { status: 200 }),
     ];
     const { payer, calls, clientCalls, signed } = setup(script);

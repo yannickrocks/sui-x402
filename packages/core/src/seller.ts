@@ -29,6 +29,7 @@ import {
   VerifyResponse,
   decodeHeaderVerbatim,
   encodeHeader,
+  retryHint,
   type PaymentRequired,
   type Resource,
   type SuiNetwork,
@@ -129,7 +130,8 @@ export type FacilitatorErrorKind =
   | "unreachable"
   | "timeout"
   | "http"
-  | "unparseable";
+  | "unparseable"
+  | "outage";
 
 /** The facilitator could not be reached or could not be understood; no verdict was reached. */
 export class FacilitatorError extends Error {
@@ -337,11 +339,11 @@ export function createSeller(options: SellerOptions): Seller {
     };
   };
 
-  const unavailable = (e: FacilitatorError): SellerDecision => ({
+  const unavailable = (kind: FacilitatorErrorKind): SellerDecision => ({
     kind: "respond",
     status: 503,
     headers: { "Retry-After": retryAfter, "content-type": JSON_CONTENT_TYPE },
-    body: { error: "facilitator unavailable", kind: e.kind },
+    body: { error: "facilitator unavailable", kind },
   });
 
   /** The seller's own reporting is not allowed to break the response. */
@@ -472,8 +474,18 @@ export function createSeller(options: SellerOptions): Seller {
       if (!(e instanceof FacilitatorError)) throw e;
       // The payer resends the identical payload; the facilitator dedupes by
       // digest, so a retry cannot pay twice.
-      return withFailedSettlement(unavailable(e), "unexpected_settle_error", "");
+      return withFailedSettlement(unavailable(e.kind), "unexpected_settle_error", "");
     }
+    if (
+      !settle.success &&
+      settle.errorReason === "unexpected_settle_error" &&
+      settle.transaction === ""
+    )
+      return withFailedSettlement(
+        unavailable("outage"),
+        settle.errorReason,
+        ""
+      );
     if (!accepted(settle)) {
       const reason = settle.errorReason ?? "unexpected_settle_error";
       return withFailedSettlement(
@@ -520,7 +532,7 @@ export function createSeller(options: SellerOptions): Seller {
       verify = await post("/verify", body, VerifyResponse, verifyTimeoutMs);
     } catch (e) {
       if (!(e instanceof FacilitatorError)) throw e;
-      return unavailable(e);
+      return unavailable(e.kind);
     }
     if (!verify.isValid) {
       // An already-executed payment gets one of these from /verify — a payer
@@ -528,6 +540,7 @@ export function createSeller(options: SellerOptions): Seller {
       // it looks for a prior settlement on chain; a genuinely stale
       // transaction fails there too.
       const reason = verify.invalidReason ?? "invalid_payload";
+      if (retryHint(reason) === "facilitator") return unavailable("outage");
       if (!MAYBE_SETTLED_REASONS.has(reason))
         return askForPayment(request.url, reason);
       return settleNow(request.url, body);

@@ -69,9 +69,9 @@ the payer in `PAYMENT-RESPONSE`.
 
 `mode: "fast"` calls `next()` as soon as verification passes and settles once
 the response is over (`finish`, or `close` when the client went away
-mid-body). Between verify and settle the payer's coins can be spent elsewhere,
-so only use it for content you could afford to give away. Fast mode attaches
-no `PAYMENT-RESPONSE`; the outcome reaches only `onSettled` /
+mid-body). A payment whose coins are already spent still passes verification,
+and coins can also be spent before settlement, so only use it for content you
+could afford to give away. Fast mode attaches no `PAYMENT-RESPONSE`; the outcome reaches only `onSettled` /
 `onSettleFailure`.
 
 ## Node's 16 KiB header limit

@@ -128,7 +128,9 @@ fly status && curl -s https://<your-app-name>.fly.dev/supported | jq
    pinned upstream commit itself, so no extra setting is needed.
 4. Variables: paste the contents of `.env.example` except `PORT` — Railway
    injects its own and the app honours it. If you do set `PORT`, make the
-   domain's target port match it.
+   domain's target port match it. Add `TRUST_PROXY=1`. Remove a variable you do
+   not need instead of leaving it blank: a blank RPC variable stops the service
+   from starting, and a blank `STARTUP_HOLD_MS` turns the hold off.
 5. Deploy, then `curl -s https://<service>.up.railway.app/supported`.
 
 `railway.json` pins `numReplicas: 1` and the `/health` check.
@@ -139,10 +141,12 @@ fly status && curl -s https://<your-app-name>.fly.dev/supported | jq
 | -------------------------- | ----------------- | -------------------------------------------------------------------- |
 | `PORT`                     | `4402`            | Fly/Railway inject their own; upstream reads it                      |
 | `SUI_TESTNET_RPC`          | official fullnode | comma-separated gRPC failover list                                   |
-| `SUI_MAINNET_RPC`          | official fullnode | only read when `ENABLE_MAINNET=1`                                    |
+| `SUI_MAINNET_RPC`          | official fullnode | only used when `ENABLE_MAINNET=1`, but a blank value always stops startup                                    |
 | `ENABLE_MAINNET`           | unset             | off by default, see "Mainnet"                                        |
 | `RPC_TIMEOUT_MS`           | `20000`           | per-call timeout before failover                                     |
-| `RATE_LIMIT`               | `120`             | requests per IP per minute (keyed on the last `x-forwarded-for` hop) |
+| `RATE_LIMIT`               | `120`             | requests per IP per minute                                           |
+| `TRUST_PROXY`              | unset             | `1` behind a proxy (Fly, Railway): the client IP is then the last `x-forwarded-for` hop, otherwise the socket address. Neither platform guarantees that hop is the real client, so sellers may share one limit |
+| `STARTUP_HOLD_MS`          | `6000`            | wait before each settle in the first minute after a start; `0` turns it off for local runs |
 | `ENOKI_KEY`                | unset             | enables `/gas-station` routes; sponsor key pays gas only             |
 | `SPONSOR_DAILY_CAP`        | `60`              | sponsored txs per sender per day                                     |
 | `SPONSOR_GLOBAL_DAILY_CAP` | `1000`            | sponsored txs per day, all senders                                   |
@@ -156,15 +160,20 @@ fly status && curl -s https://<your-app-name>.fly.dev/supported | jq
   broadcast fail closed, but you would lose the clean single-broadcast
   guarantee and the 429 accounting. Scale vertically or add a shared store
   upstream first.
-- **Restarts are safe.** After a restart, a settle retry finds the digest
-  on-chain and reconstructs the original outcome from execution truth.
+- **Restarts never charge twice, but can lose an answer.** After a restart, a
+  settle retry finds the digest on chain and answers `duplicate_settlement`,
+  even for a payment that was pending, so the seller withholds the content.
+- **Settles are slower for a minute after a start.** Each waits
+  `STARTUP_HOLD_MS` first, so that a deploy overlapping the old process cannot
+  settle one payment twice. Keep the overlap short.
 - **Keep it warm.** A cold start on Fly/Railway is a few seconds of
   `tsx` boot; sellers in strict mode block the response on `/settle`, so
   scale-to-zero shows up as payer-visible latency. Config already disables it.
 - **Fails closed on RPC outage.** If every endpoint is unreachable the replay
   guard throws rather than treating "unknown" as "not executed"; `/verify`
-  returns `isValid:false` with an `unexpected_verify_error` reason. Seller
-  middleware should respond 503 + `Retry-After`.
+  returns `isValid:false` with `invalid_exact_sui_payload_verification_error`, and
+  `/settle` returns `unexpected_settle_error` without a digest. The sellers here
+  answer both with 503 + `Retry-After`.
 - **Logs** are stdout (`fly logs` / Railway log tab). Transport failovers log
   `rpc endpoint N failed (...); trying next`.
 - **Body cap** 256 KB; signed payment txs are 2–6 KB.
@@ -191,13 +200,14 @@ required before `ENABLE_MAINNET=1` is set on any deployment.
 
 Neither var may be committed to `.env.example`, `fly.toml`, or `railway.json`.
 
-`SUI_MAINNET_RPC` has two silent-failure modes — get either wrong and the
-service still starts and still passes a casual smoke test:
+`SUI_MAINNET_RPC` has two failure modes, and only the second is visible at
+startup:
 
 - **Unset** is not "no mainnet RPC": it falls back to a single public
   default endpoint — a no-failover mainnet service that passes every other
   check below.
-- **Empty string** is not the same as unset: it yields zero endpoints.
+- **Empty string** is not the same as unset: the service refuses to start, even
+  with `ENABLE_MAINNET` unset.
 
 ### Hardening checklist
 
@@ -346,6 +356,6 @@ confirm item 3 against that file, not against a copy of it.
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | build fails: `upstream/package.json` not found          | submodule not initialised / platform skipped submodules                                                               |
 | `/supported` lists only `sui:testnet`                   | expected unless `ENABLE_MAINNET=1`                                                                                    |
-| `/verify` → `unexpected_verify_error` for every request | all gRPC endpoints unreachable or not gRPC (JSON-RPC URL?)                                                            |
-| 429 on `/verify`                                        | `RATE_LIMIT` per IP per minute; behind a proxy make sure the platform appends the real client IP to `x-forwarded-for` |
+| `/verify` → `invalid_exact_sui_payload_verification_error` for every request | all gRPC endpoints unreachable or not gRPC (JSON-RPC URL?)                                                            |
+| 429 on `/verify`                                        | `RATE_LIMIT` per IP per minute; behind a proxy set `TRUST_PROXY=1`, and raise the limit if sellers share one address |
 | `/gas-station` → 404                                    | `ENOKI_KEY` unset (by design for v1)                                                                                  |

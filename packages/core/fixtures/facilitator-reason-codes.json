@@ -1,6 +1,6 @@
 {
-  "_source": "https://sui-facilitator.onrender.com",
-  "_captured": "2026-08-22",
+  "_source": "pinned upstream 05e076c, run locally",
+  "_captured": "2026-12-25",
   "_note": "Semantic failures are HTTP 200 with isValid:false / success:false; 400 only for unparseable JSON. No funds moved: every transaction is garbage bytes.",
   "cases": {
     "verify": {
@@ -57,7 +57,7 @@
         "http": 200,
         "body": {
           "isValid": false,
-          "invalidReason": "invalid_transaction_state"
+          "invalidReason": "invalid_exact_sui_payload_transaction_could_not_be_decoded"
         }
       }
     },
@@ -77,7 +77,7 @@
         "http": 200,
         "body": {
           "success": false,
-          "errorReason": "invalid_transaction_state",
+          "errorReason": "invalid_exact_sui_payload_transaction_could_not_be_decoded",
           "transaction": "",
           "network": "sui:testnet"
         }

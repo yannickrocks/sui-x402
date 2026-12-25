@@ -92,10 +92,11 @@ the `Response`, unchanged.
 
 ## The retry contract
 
-- At most **one extra payment per call**, only on `invalid_payment_requirements`
-  (re-read the terms) or `invalid_transaction_state` (rebuild), and only after
+- At most **one extra payment per call**, only when the reason says the terms
+  changed (`retryHint` `refetch_terms`) or the transaction went stale
+  (`rebuild_tx`), and only after
   the first payment's gas coin is seen unmoved on chain twice, 1.5 s apart.
-- Facilitator outages (`502`/`503`/`504`, or a `402` with `unexpected_*_error`)
+- Facilitator outages (`502`/`503`/`504`, or a `402` with the `facilitator` hint)
   resend the **same** signed payload after `Retry-After`, at most twice.
 - Nothing else is retried. Whether to call `fetch` again is your decision.
 

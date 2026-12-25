@@ -214,6 +214,7 @@ describe("saved answers: payments with no clear outcome", () => {
     ["a duplicate settlement", async () => settleFailed("duplicate_settlement")],
     ["a payment settled before", async () => settleFailed("invalid_exact_sui_payload_already_executed", "")],
     ["a stale transaction", async () => settleFailed("invalid_transaction_state", "")],
+    ["a transaction the chain refused", async () => settleFailed("transaction_failed")],
     ["a 402 without terms or settlement", async () => new Response("{}", { status: 402 })],
     ["a server error without a settlement", async () => new Response("{}", { status: 503 })],
   ])("keeps a record of %s for a limited time", async (_, run) => {
@@ -404,6 +405,7 @@ describe("saved answers: storage", () => {
 
   it.each([
     ["one settled payment under many IDs", async () => settleFailed("duplicate_settlement")],
+    ["stale payments the chain refused", async () => settleFailed("transaction_failed")],
     ["payments sent while the facilitator is down", async () => new Response("{}", { status: 503 })],
   ])("does not fill up with %s", async (_, junk) => {
     const { store, send } = sender(2);

@@ -51,9 +51,8 @@ settlement, gRPC failover — these are the parts of a payment system where bugs
 cost money. The reference implementation handles them and is live on mainnet,
 and rebuilding it is weeks of risk for zero differentiation — reuse is still
 the right call, but reuse is not the same as trust: a pre-mainnet review of
-the pinned commit found defects, since reported fixed or disabled upstream; the pin has not
-moved to the fixed code yet
-([status](status.md#known-upstream-issues)). The
+an earlier pinned commit found defects. The current pin fixes them for testnet
+use, with conditions ([status](status.md#known-upstream-issues)). The
 product is the developer experience on top.
 
 **Non-custodial all the way down.** The payer signs a complete transaction.

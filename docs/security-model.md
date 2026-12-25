@@ -51,8 +51,8 @@ wrong-chain failure costs that budget and nothing more. Checklist in the
 [facilitator runbook, "Mainnet"](facilitator-runbook.md#mainnet).
 
 **A mis-built transaction.** The payer simulates before signing and checks that
-the simulated balance change credits the payee with at least the amount —
-the same rule the facilitator applies. Gas is sized from that simulation with
+the simulated balance change credits the payee with at least the amount;
+the facilitator then requires exactly the amount. Gas is sized from that simulation with
 headroom and capped (`maxGasBudget`, default 1 SUI); the gas coins simulated
 are the gas coins signed, so the estimate is the real cost.
 
@@ -100,19 +100,17 @@ running or unresolved payments, new payments with an ID are refused with a
 ## What the facilitator does (and why it is reused)
 
 Structure check (including `accepted` = `paymentRequirements`), signature
-check with signer = sender, replay check by digest on chain, dry-run, balance
-change ≥ amount, then broadcast and wait for finality; settlement is
-idempotent per digest, including after a restart. These are the parts where a
+check with signer = sender, replay check by digest on chain, dry-run, balance change = amount, then broadcast and wait for finality; a digest is never charged twice, including after a restart. These are the parts where a
 bug loses money, which is why this repo vendors the reference implementation
 at a pinned commit instead of rewriting it, and ships only its deployment.
 
-Reusing it is not the same as assuming it is correct. A review of the pinned
-commit before any mainnet deployment found ten confirmed defects, two
-critical, reported as
+Reusing it is not the same as assuming it is correct. A review of the first pinned commit (`37bb8f7`) found ten
+confirmed defects, two critical, reported as
 [sui-x402-facilitator#3](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/3)
-and closed upstream in September 2026 as fixed or disabled. The pin here still
-points at the reviewed commit, so the defects remain in this deployment, and a
-mainnet facilitator stays on hold until the newer code is reviewed and pinned. On testnet the exposure is play money; anyone pointing
+and closed upstream in September 2026 as fixed or disabled. The pin has since moved to `05e076c`, whose changes were reviewed by reading the
+code. That review accepts it for testnet: run one instance and leave `ENOKI_KEY`
+unset, because the gas station is capped rather than fixed. A mainnet
+facilitator stays on hold until its own security review. On testnet the exposure is play money; anyone pointing
 this at real funds should read that issue first.
 
 ## Residual risks
@@ -120,8 +118,9 @@ this at real funds should read that issue first.
 - **Replica skew.** The two gas-coin reads that gate a second payment could both
   hit a lagging replica of a load-balanced node. The single-rebuild budget and
   the reason-code gate bound the damage to one extra payment.
-- **Fast mode.** Between verify and settle the payer's coins can be spent
-  elsewhere; content already served is then unpaid. Strict mode is the default
+- **Fast mode.** A payment whose coins are already spent still passes verify, and
+  coins can also be spent between verify and settle. Content already served is
+  then unpaid, and a dishonest payer can repeat this for free. Strict mode is the default
   and the recommendation.
 - **Epoch window.** On-chain expiry is the next epoch (24–48 h on testnet), not
   `maxTimeoutSeconds`; the network does not support timestamp expiry yet.

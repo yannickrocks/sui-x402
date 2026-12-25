@@ -38,11 +38,12 @@ const NOT_CHARGED_REASONS = new Set([
   "invalid_exact_sui_payload_missing_nonce",
   "invalid_exact_sui_payload_invalid_expiration",
 ]);
-const SETTLED_EARLIER_REASONS = new Set([
+const UNLIKELY_CHARGE_REASONS = new Set([
   "duplicate_settlement",
   "invalid_transaction_state",
   "invalid_exact_sui_payload_already_executed",
   "invalid_exact_sui_payload_simulation_failed",
+  "transaction_failed",
 ]);
 
 const PAYMENT_IDENTIFIER_DECLARATION = {
@@ -310,7 +311,7 @@ const chargeOf = (response: Response, settle: SettleResponse | null): "none" | "
   }
   const reason = settle?.errorReason;
   if (settle === null || settle.success || reason === undefined) return "possible";
-  if (SETTLED_EARLIER_REASONS.has(reason)) return "unlikely";
+  if (UNLIKELY_CHARGE_REASONS.has(reason)) return "unlikely";
   return settle.transaction === "" && NOT_CHARGED_REASONS.has(reason) ? "none" : "possible";
 };
 
