@@ -101,7 +101,7 @@ A settled transaction and its signature are public on Sui, so anyone can copy a
 payment. The answer is only returned when the request also carries the buyer's
 own random ID, sent with the x402 `payment-identifier` extension and never
 written to the chain. `savedAnswers()` advertises the extension in every `402`.
-`@sui-x402/payer-sui` sends an ID from the release after 0.2.0; with the
+`@sui-x402/payer-sui` sends an ID from 0.3.0; with the
 official client, register an extension that sets `info.id`. A payment without an
 ID works as before and is not saved.
 
