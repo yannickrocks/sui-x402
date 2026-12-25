@@ -79,7 +79,8 @@ could afford to give away. Fast mode attaches no `PAYMENT-RESPONSE`; the outcome
 If the connection drops after a buyer paid, the facilitator refuses the same
 payment a second time. `savedAnswers()` keeps each paid answer and returns it
 when the same payment arrives again for the same request. Your handler does not
-run again. Mount it before the paywall, `x402()` in strict mode or
+run again,
+unless it failed and you set `shouldRerunFailedHandler`. Mount it before the paywall, `x402()` in strict mode or
 `paymentMiddleware` from `@x402/express`:
 
 ```ts
@@ -131,8 +132,13 @@ Limits:
   parser too, and raise `maxBodyBytes` if the parser accepts more than 1 MiB.
 - Express 4 does not catch a rejected `async` handler, so its response never
   ends. Pass errors to `next()`.
-- If your handler fails after the payment settled, a resend gets a `402`. The
-  payment stays on `store.unresolved()` for you to deliver or refund.
+- If your handler fails after the payment settled, a resend gets a `402`,
+  unless you set `shouldRerunFailedHandler`. The payment stays on
+  `store.unresolved()` for you to deliver or refund.
+- `shouldRerunFailedHandler: true` runs a handler that threw or answered 5xx
+  again when the buyer resends, without a second payment. **Its side effects then
+  happen more than once.** The limits are in
+  [`@sui-x402/hono`](../middleware-hono/README.md#rerunning-a-failed-handler).
 
 ## Node's 16 KiB header limit
 

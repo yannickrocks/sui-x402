@@ -9,6 +9,9 @@ import {
   decodeHeader,
   decodeHeaderVerbatim,
   encodeHeader,
+  type Seller,
+  type SellerDecision,
+  type SellerRequest,
 } from "./index.js";
 import { z } from "zod";
 
@@ -20,6 +23,7 @@ const DEFAULT_TTL_MS = 60 * 60 * 1000;
 const DEFAULT_MAX_ANSWER_BYTES = 256 * 1024;
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_MAX_RECORDS = 1000;
+const MAX_HANDLER_RUNS = 3;
 const RETRY_AFTER_SECONDS = "5";
 const NOT_CHARGED_REASONS = new Set([
   "insufficient_funds",
@@ -67,6 +71,18 @@ export interface SavedAnswer {
   body: Uint8Array<ArrayBuffer>;
 }
 
+/** A handler that failed after its payment settled, and may run again. */
+export interface FailedRun {
+  /** The `PAYMENT-RESPONSE` header of the settlement. */
+  settlement: string;
+  /** The terms it settled under. Only a seller with the same ones runs the handler again. */
+  terms: string;
+  /** How often the handler has run. */
+  runs: number;
+  /** No run starts from this time on, in milliseconds since the epoch. */
+  deadline: number;
+}
+
 /** What a store keeps about one payment. */
 export interface PaymentRecord {
   /** Hash of the buyer's payment ID. */
@@ -91,6 +107,8 @@ export interface PaymentRecord {
   /** When the record may be dropped, or null to keep it until the seller deletes it. */
   expiresAt: number | null;
   answer: SavedAnswer | null;
+  /** Set only with `shouldRerunFailedHandler`, on an `unresolved` record. A store must keep it. */
+  rerun: FailedRun | null;
 }
 
 /** The answer to a `claim`. */
@@ -128,6 +146,50 @@ export const cookiesToAdd = (saved: string[], current: string[]): string[] => {
   return saved.filter((cookie) => !currentNames.has(cookieName(cookie)));
 };
 
+type Settled = Pick<FailedRun, "settlement" | "terms">;
+
+interface Payment {
+  earlier: Settled | null;
+  settled: Settled | null;
+  isRerunRuledOut: boolean;
+}
+
+const payments = new WeakMap<object, Payment>();
+
+/**
+ * `seller.handle` for the adapters' paywalls: a payment that `savedAnswers`
+ * marked for a rerun is neither verified nor settled again.
+ * @internal
+ */
+export const handlePayment = async (
+  seller: Seller,
+  request: SellerRequest,
+  origin: object
+): Promise<SellerDecision> => {
+  const payment = payments.get(origin);
+  if (payment === undefined) return seller.handle(request);
+  const { payTo, amount, asset, network } = seller.requirements;
+  const terms = JSON.stringify([network, payTo, asset, amount]);
+  const earlier = payment.earlier;
+  payment.earlier = null;
+  if (seller.mode === "strict" && earlier?.terms === terms) {
+    payment.settled = earlier;
+    return { kind: "fulfill", headers: { [HEADER_PAYMENT_RESPONSE]: earlier.settlement }, settleAfter: null };
+  }
+  const decision = await seller.handle(request);
+  if (decision.kind === "fulfill" && decision.settleAfter === null) {
+    const settlement = decision.headers[HEADER_PAYMENT_RESPONSE];
+    if (settlement !== undefined) payment.settled = { settlement, terms };
+  }
+  return decision;
+};
+
+/** @internal */
+export const ruleOutRerun = (origin: object): void => {
+  const payment = payments.get(origin);
+  if (payment !== undefined) payment.isRerunRuledOut = true;
+};
+
 const cookieName = (cookie: string): string => cookie.slice(0, cookie.indexOf("="));
 
 const isPermanent = ({ state, expiresAt }: PaymentRecord): boolean =>
@@ -140,7 +202,8 @@ const isPermanent = ({ state, expiresAt }: PaymentRecord): boolean =>
  * `maxRecords` applies to each kind of record on its own: when full, the oldest
  * expiring one makes room for a newer one of the same state, and new payments
  * are refused while that many are running, or that many need the seller. A
- * transaction that needs the seller is kept once, under the first ID it used.
+ * transaction that needs the seller is kept under the first ID whose request
+ * ended, and under one more if that one's handler may run again.
  */
 export class MemoryAnswerStore implements SavedAnswerStore {
   readonly #records = new Map<string, PaymentRecord>();
@@ -171,7 +234,8 @@ export class MemoryAnswerStore implements SavedAnswerStore {
     if (this.#records.get(record.key)?.state !== "started") return;
     this.#records.delete(record.key);
     const isOnRecord = [...this.#records.values()].some(
-      (other) => isPermanent(other) && other.transaction === record.transaction
+      (other) =>
+        isPermanent(other) && other.transaction === record.transaction && (!record.rerun || other.rerun)
     );
     if (isPermanent(record) && isOnRecord) return;
     this.#records.set(record.key, record);
@@ -213,6 +277,15 @@ export interface SavedAnswersOptions {
   /** Called when the store fails. Defaults to `console.error`. */
   onStoreError?: (error: unknown) => void;
   now?: () => number;
+  /**
+   * Runs the handler again when it threw or answered 5xx after this library's
+   * paywall settled the payment and the buyer resends it: at most 3 runs in
+   * total, within `ttlMs` of the first failed one. A handler with side effects
+   * then does them more than once. Do not combine it with a middleware that
+   * answers for a handler that is still running, such as a timeout: the next run
+   * can then overlap it. Off by default.
+   */
+  shouldRerunFailedHandler?: boolean;
 }
 
 export interface SavedAnswerRequest {
@@ -221,6 +294,8 @@ export interface SavedAnswerRequest {
   paymentSignature: string | null;
   /** Resolves to null, without reading further, when the body is larger than `maxBytes`. */
   readBody: (maxBytes: number) => Promise<Uint8Array<ArrayBuffer> | null>;
+  /** The object the paywall gives `handlePayment` for this request. Needed to rerun a handler. */
+  origin?: object;
 }
 
 export interface SavedAnswers {
@@ -248,7 +323,13 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
     options.onStoreError ?? ((error) => console.error("saved answers: store failed", error));
   const running = new Map<string, { fingerprint: string; answer: Promise<Response> }>();
 
-  const attempt = async (record: PaymentRecord, run: () => Promise<Response>): Promise<Response> => {
+  const shouldRerun = options.shouldRerunFailedHandler ?? false;
+
+  const attempt = async (
+    record: PaymentRecord,
+    run: () => Promise<Response>,
+    origin: object | undefined
+  ): Promise<Response> => {
     let claim: Claim;
     try {
       claim = await store.claim(record);
@@ -272,8 +353,28 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
         onStoreError(error);
       }
     };
-    const keepUnresolved = (expiresAt: number | null) =>
-      update(() => store.finish({ ...record, state: "unresolved", expiresAt }));
+    const failedBefore = previous?.rerun ?? null;
+    const canRunAgain =
+      failedBefore !== null && failedBefore.runs < MAX_HANDLER_RUNS && now() < failedBefore.deadline;
+    const payment: Payment = {
+      earlier: canRunAgain ? failedBefore : null,
+      settled: null,
+      isRerunRuledOut: false,
+    };
+    if (shouldRerun && origin !== undefined) payments.set(origin, payment);
+    const rerunAfter = (hasFailed: boolean): FailedRun | null => {
+      if (payment.settled === null) return failedBefore;
+      if (!hasFailed || payment.isRerunRuledOut) return null;
+      const { settlement, terms } = payment.settled;
+      return {
+        settlement,
+        terms,
+        runs: (failedBefore?.runs ?? 0) + 1,
+        deadline: failedBefore?.deadline ?? now() + ttlMs,
+      };
+    };
+    const keepUnresolved = (expiresAt: number | null, rerun: FailedRun | null) =>
+      update(() => store.finish({ ...record, state: "unresolved", expiresAt, rerun }));
 
     let response: Response;
     let settle: SettleResponse | null;
@@ -283,7 +384,7 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
       settle = readHeader(response, HEADER_PAYMENT_RESPONSE, SettleResponse);
       if (settle?.success && response.status < 400) answer = await toAnswer(response);
     } catch (error) {
-      await keepUnresolved(null);
+      await keepUnresolved(null, rerunAfter(true));
       throw error;
     }
 
@@ -300,8 +401,10 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
       return toResponse(answer);
     }
     const charge = chargeOf(response, settle);
-    if (charge === "possible" || previous?.expiresAt === null) await keepUnresolved(null);
-    else if (charge === "unlikely" || previous !== null) await keepUnresolved(now() + ttlMs);
+    const rerun = rerunAfter(response.status >= 500);
+    if (payment.settled !== null || charge === "possible" || previous?.expiresAt === null)
+      await keepUnresolved(null, rerun);
+    else if (charge === "unlikely" || previous !== null) await keepUnresolved(now() + ttlMs, rerun);
     else await update(() => store.delete(record.key));
     return withIdentifierDeclared(response);
   };
@@ -317,7 +420,7 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
         if (current.fingerprint !== record.fingerprint) return idConflict();
         await Promise.allSettled([current.answer]);
       }
-      const answer = attempt(record, run).finally(() => running.delete(record.key));
+      const answer = attempt(record, run, request.origin).finally(() => running.delete(record.key));
       running.set(record.key, { fingerprint: record.fingerprint, answer });
       return answer;
     },
@@ -391,6 +494,7 @@ const recordOf = async (
     startedAt,
     expiresAt: null,
     answer: null,
+    rerun: null,
   };
 };
 

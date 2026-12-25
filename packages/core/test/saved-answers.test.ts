@@ -3,12 +3,20 @@ import {
   HEADER_PAYMENT_REQUIRED,
   HEADER_PAYMENT_RESPONSE,
   MemoryAnswerStore,
+  PaymentPayload,
   cookiesToAdd,
   createSavedAnswers,
+  decodeHeader,
+  createSeller,
   encodeHeader,
+  handlePayment,
+  type PaymentRecord,
   type SavedAnswerRequest,
   type SavedAnswersOptions,
+  type SellerOptions,
+  type SettleResponse,
 } from "../src/index.js";
+import { createFacilitator, sellerOptions, signedHeader } from "./saved-answers-conformance.js";
 
 const ID = "pay_7d5d747be160e280504c099d984bcfe0";
 const OTHER_ID = "pay_00000000000000000000000000000000";
@@ -492,5 +500,144 @@ describe("saved answers: telling buyers to send an ID", () => {
 describe("cookiesToAdd", () => {
   it("leaves out saved cookies that the current response sets again", () => {
     expect(cookiesToAdd(["session=1; Path=/", "ticket=abc"], ["session=2"])).toEqual(["ticket=abc"]);
+  });
+});
+
+describe("saved answers: rerunning a failed handler", () => {
+  const paymentSignature = signedHeader();
+  const url = "https://seller.test/paid/a";
+  const failed = () => new Response("down", { status: 503 });
+  const done = () => new Response("content");
+
+  const setup = (options: SavedAnswersOptions = {}) => {
+    const facilitator = createFacilitator();
+    const store = new MemoryAnswerStore();
+    const answers = createSavedAnswers({ store, shouldRerunFailedHandler: true, ...options });
+    const seller = createSeller(sellerOptions(facilitator));
+    const handler = vi.fn<() => Response | Promise<Response>>(failed);
+    const send = (terms: Partial<SellerOptions> = {}, header = paymentSignature) => {
+      const origin = {};
+      const paywall = Object.keys(terms).length === 0 ? seller : createSeller({ ...sellerOptions(facilitator), ...terms });
+      return answers.handle(request({ paymentSignature: header, origin }), async () => {
+        const decision = await handlePayment(paywall, { url, paymentSignature: header }, origin);
+        if (decision.kind === "respond")
+          return Response.json(decision.body, { status: decision.status, headers: decision.headers });
+        const answer = await handler();
+        for (const [name, value] of Object.entries(decision.headers)) answer.headers.set(name, value);
+        return answer;
+      });
+    };
+    return { store, answers, facilitator, handler, send };
+  };
+
+  it.each([
+    ["payee", { payTo: `0x${"1".repeat(64)}` }],
+    ["amount", { amount: "20000" }],
+    ["coin", { asset: "0x2::sui::SUI" }],
+  ])("does not rerun behind a seller with another %s", async (_, terms) => {
+    const { send, store, handler } = setup();
+    await send();
+    handler.mockImplementation(done);
+    expect((await send(terms)).status).toBe(402);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(store.unresolved()).toHaveLength(1);
+    expect((await send()).status).toBe(200);
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets only one of two stacked paywalls skip the facilitator", async () => {
+    const facilitator = createFacilitator();
+    const seller = createSeller(sellerOptions(facilitator));
+    const answers = createSavedAnswers({ shouldRerunFailedHandler: true });
+    const decisions: string[] = [];
+    const run = async () => {
+      const origin = {};
+      return answers.handle(request({ paymentSignature, origin }), async () => {
+        const first = await handlePayment(seller, { url, paymentSignature }, origin);
+        decisions.push(first.kind);
+        if (decisions.length > 1)
+          decisions.push((await handlePayment(seller, { url, paymentSignature }, origin)).kind);
+        return new Response("down", { status: 503, headers: first.headers });
+      });
+    };
+    await run();
+    await run();
+    expect(decisions).toEqual(["fulfill", "fulfill", "respond"]);
+  });
+
+  it("does not report a settlement again", async () => {
+    const onSettled = vi.fn<(settle: SettleResponse) => void>();
+    const { send, handler } = setup();
+    await send({ onSettled });
+    handler.mockImplementation(done);
+    expect((await send({ onSettled })).status).toBe(200);
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not record a rerun in fast mode", async () => {
+    const { send, handler, store } = setup();
+    await send({ mode: "fast" });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(store.unresolved()).toMatchObject([{ rerun: null }]);
+  });
+
+  it("keeps the run count through a resend that never reaches the paywall", async () => {
+    const { send, answers, store } = setup();
+    await send();
+    const before = store.unresolved()[0]?.rerun;
+    expect(before).toMatchObject({ runs: 1 });
+    await answers.handle(request({ paymentSignature, origin: {} }), async () => new Response("", { status: 401 }));
+    await expect(
+      answers.handle(request({ paymentSignature, origin: {} }), async () => {
+        throw new Error("boom");
+      })
+    ).rejects.toThrow("boom");
+    expect(store.unresolved()).toMatchObject([{ expiresAt: null, rerun: before }]);
+  });
+
+  const copy = encodeHeader({
+    ...decodeHeader(paymentSignature, PaymentPayload),
+    extensions: { "payment-identifier": { info: { required: false, id: OTHER_ID }, schema: {} } },
+  });
+
+  it("keeps the right to rerun when another ID holds the same transaction", async () => {
+    const { send, answers, store, handler } = setup();
+    await answers.handle(request({ paymentSignature: copy }), async () => settleFailed("fetch failed", ""));
+    await send();
+    expect(store.unresolved()).toHaveLength(2);
+    handler.mockImplementation(done);
+    expect((await send()).status).toBe(200);
+    expect(store.unresolved()).toHaveLength(1);
+  });
+
+  it("keeps a buyer who paid on the list when another ID gets the answer", async () => {
+    const { answers, store } = setup();
+    await answers.handle(request(), async () => settleFailed("settlement_pending"));
+    const [buyer] = store.unresolved();
+    const samePayment = payment(OTHER_ID);
+    expect((await answers.handle(request({ paymentSignature: samePayment }), async () => paid())).status).toBe(200);
+    expect(store.unresolved()).toEqual([buyer]);
+  });
+
+  it("lists a transaction once when several IDs were told it settled", async () => {
+    const store = new MemoryAnswerStore();
+    const rerun = { settlement: "s", terms: "t", runs: 1, deadline: Date.now() + 1000 };
+    for (const key of ["first", "second", "third"]) {
+      const record: PaymentRecord = {
+        key,
+        fingerprint: key,
+        state: "started",
+        method: "GET",
+        path: "/paid/a",
+        transaction: TRANSACTION,
+        startedAt: 0,
+        expiresAt: null,
+        answer: null,
+        rerun: null,
+      };
+      await store.claim(record);
+      await store.finish({ ...record, state: "unresolved", rerun });
+    }
+    expect(store.unresolved()).toMatchObject([{ key: "first" }]);
   });
 });

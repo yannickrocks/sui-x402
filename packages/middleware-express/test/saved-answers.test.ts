@@ -64,7 +64,7 @@ const expressTarget: SavedAnswersTarget<RequestHandler> = {
     },
     { name: "@sui-x402/express", isOurs: true, isThrowKeptForGood: true, create: (facilitator) => x402(sellerOptions(facilitator)) },
   ],
-  serve: async ({ paywall, store, handler, outer }) => {
+  serve: async ({ paywall, store, handler, outer, options }) => {
     const app = express();
     if (outer)
       app.use((req, res, next) => {
@@ -72,7 +72,7 @@ const expressTarget: SavedAnswersTarget<RequestHandler> = {
           res.append(name, value);
         next();
       });
-    app.use(savedAnswers({ store }));
+    app.use(savedAnswers({ store, ...options }));
     app.use(paywall);
     app.use(async (req, res) => {
       const answer = await handler(toRequest(req));
@@ -307,7 +307,8 @@ describe("savedAnswers and Express", () => {
   const disconnecting = async (
     paywall: (typeof expressTarget.paywalls)[number],
     handler: RequestHandler,
-    facilitator = createFacilitator()
+    facilitator = createFacilitator(),
+    options: SavedAnswersOptions = {}
   ) => {
     const gone = signal();
     const watch: RequestHandler = (_req, res, next) => {
@@ -316,7 +317,7 @@ describe("savedAnswers and Express", () => {
       });
       next();
     };
-    const server = await serving((app) => app.get("/paid/a", handler), {}, [watch], paywall, facilitator);
+    const server = await serving((app) => app.get("/paid/a", handler), options, [watch], paywall, facilitator);
     const unpaid = await fetch(`${server.origin}/paid/a`);
     const terms = decodeHeader(unpaid.headers.get(HEADER_PAYMENT_REQUIRED) ?? "", PaymentRequired);
     const headers = {
@@ -370,6 +371,48 @@ describe("savedAnswers and Express", () => {
       expect([runs, facilitator.settleCalls()]).toEqual([1, 1]);
     }
   );
+
+  it("does not rerun a handler whose response never ended, as it may still run", async () => {
+    const started = signal();
+    let runs = 0;
+    const ours = expressTarget.paywalls[1]!;
+    const { abandon, resend, store } = await disconnecting(
+      ours,
+      (_req, res) => {
+        runs += 1;
+        res.write("one ");
+        started.resolve();
+      },
+      createFacilitator(),
+      { shouldRerunFailedHandler: true }
+    );
+    await abandon(started.promise);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await expect.poll(() => store.unresolved()).toMatchObject([{ expiresAt: null, rerun: null }]);
+    expect((await resend()).status).toBe(402);
+    expect(runs).toBe(1);
+  });
+
+  it("ends the reruns of a handler whose rerun never ended", async () => {
+    const started = signal();
+    let runs = 0;
+    const { abandon, resend, store } = await disconnecting(
+      expressTarget.paywalls[1]!,
+      (_req, res) => {
+        if (++runs === 1) return void res.status(500).send("down");
+        res.write("one ");
+        started.resolve();
+      },
+      createFacilitator(),
+      { shouldRerunFailedHandler: true }
+    );
+    expect((await resend()).status).toBe(500);
+    await abandon(started.promise);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    await expect.poll(() => store.unresolved()).toMatchObject([{ expiresAt: null, rerun: null }]);
+    expect((await resend()).status).toBe(402);
+    expect(runs).toBe(2);
+  });
 
   it.each(expressTarget.paywalls)(
     "keeps a permanent record ten minutes after a disconnect behind $name when the response never ends",

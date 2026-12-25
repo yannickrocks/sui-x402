@@ -17,6 +17,8 @@ import {
   HEADER_PAYMENT_SIGNATURE,
   createSavedAnswers,
   createSeller,
+  ruleOutRerun,
+  handlePayment,
   isSeller,
   readBodyUpTo,
   type SavedAnswersOptions,
@@ -27,6 +29,7 @@ import {
 export { MemoryAnswerStore, createSeller } from "@sui-x402/core";
 export type {
   Claim,
+  FailedRun,
   PaymentRecord,
   SavedAnswer,
   SavedAnswerStore,
@@ -49,10 +52,11 @@ export function withX402(options: SellerOptions | Seller): <Context>(handler: Ro
   const seller = isSeller(options) ? options : createSeller(options);
 
   return (handler) => async (request, context) => {
-    const decision = await seller.handle({
-      url: request.url,
-      paymentSignature: request.headers.get(HEADER_PAYMENT_SIGNATURE),
-    });
+    const decision = await handlePayment(
+      seller,
+      { url: request.url, paymentSignature: request.headers.get(HEADER_PAYMENT_SIGNATURE) },
+      request
+    );
     if (decision.kind === "respond") {
       return Response.json(decision.body, { status: decision.status, headers: decision.headers });
     }
@@ -82,11 +86,25 @@ export function withSavedAnswers(
   return (handler) => (request, context) =>
     answers.handle(
       {
+        origin: request,
         method: request.method,
         url: request.url,
         paymentSignature: request.headers.get(HEADER_PAYMENT_SIGNATURE),
         readBody: (maxBytes) => readBodyUpTo(request.clone().body, maxBytes),
       },
-      async () => handler(request, context)
+      async () => {
+        try {
+          return await handler(request, context);
+        } catch (error) {
+          if (isNavigation(error)) ruleOutRerun(request);
+          throw error;
+        }
+      }
     );
 }
+
+const isNavigation = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "digest" in error &&
+  /^NEXT_(REDIRECT|NOT_FOUND|HTTP_ERROR_FALLBACK)/.test(String(error.digest));

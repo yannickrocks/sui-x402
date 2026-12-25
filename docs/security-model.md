@@ -95,6 +95,13 @@ Unpaid requests cannot push out saved answers. While the store is full of
 running or unresolved payments, new payments with an ID are refused with a
 `503` before any money moves.
 
+**Reruns (opt-in).** With `shouldRerunFailedHandler`, a resend that matches the
+ID, method, URL and body of a payment whose handler failed runs the handler
+without asking the facilitator again. The mark that skips `/verify` and `/settle`
+is passed in memory between the two middlewares, never by a header, query or
+body, and only a paywall with the same payee, amount, coin and network accepts
+it. A payment gets at most 3 handler runs within `ttlMs` of the first failure.
+
 **Oversized headers.** The middleware validates base64, size (256 KiB header,
 120 KB transaction) and schema before anything is forwarded.
 

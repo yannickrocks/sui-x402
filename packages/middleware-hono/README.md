@@ -85,7 +85,8 @@ not give away.
 If the connection drops after a buyer paid, the facilitator refuses the same
 payment a second time and the buyer never gets the content. `savedAnswers()`
 keeps each paid answer and returns it when the same payment arrives again for
-the same request. Your handler does not run again.
+the same request. Your handler does not run again, unless it failed and you
+turned on [reruns](#rerunning-a-failed-handler).
 
 Mount it before the paywall. It works with `x402()` in strict mode and with
 `paymentMiddleware` from `@x402/hono`:
@@ -137,9 +138,9 @@ are running or wait for you, new payments that carry an ID get a `503`.
 Limits:
 
 - With `x402()`, the payment settles before your handler runs. If the handler
-  then fails, a resend gets a `402` and the handler does not run again. A
-  payment with an ID stays on the `unresolved()` list for you to deliver or
-  refund.
+  then fails, a resend gets a `402` and the handler does not run again, unless
+  you turned on [reruns](#rerunning-a-failed-handler). A payment with an ID stays
+  on the `unresolved()` list for you to deliver or refund.
 - `MemoryAnswerStore` is for one process and loses everything on a restart,
   including the unresolved list. With several instances, or to survive a crash,
   implement `SavedAnswerStore` on shared storage with an atomic `claim` and
@@ -161,6 +162,47 @@ Limits:
 - Fast mode answers are never saved, because they carry no settlement.
 - Once a saved answer expires, only the facilitator stops the payment from being
   used again. Run a version that refuses executed transactions.
+
+### Rerunning a failed handler
+
+```ts
+app.use("/paid/*", savedAnswers({ store, shouldRerunFailedHandler: true }));
+```
+
+**Your handler then runs more than once for one payment.** Turn it on only if
+running it again is safe: anything it did before failing (a write, an email, a
+call to a paid API) happens again.
+
+With it on, when `x402()` settled the payment and the handler then threw or
+answered 5xx, the same payment and ID run the handler again. Nothing is verified
+or settled a second time, and the answer carries the original
+`PAYMENT-RESPONSE`. A successful rerun is saved like any paid answer.
+
+- At most 3 runs in total per payment, and only within `ttlMs` of the first
+  failed one. After that a resend gets a `402`, as without the option.
+- A 4xx is a deliberate answer and is not rerun.
+- `@sui-x402/payer-sui` resends by itself on `502`, `503` and `504`, so a
+  handler that answers one of those is rerun within the same `payer.fetch`.
+- One run at a time: a resend that arrives during a run waits for it, or gets a
+  `503` from another instance. If that run fails too, the waiting resend starts
+  the next one.
+- Do not put a timeout middleware (such as `hono/timeout` or `connect-timeout`)
+  between the paywall and the handler: it answers while the handler is still
+  running, and the next run can then overlap it. Stop the work inside the handler
+  instead.
+- The host is not part of the match. If you serve several hosts with the same
+  prices and payee, give each its own store.
+- Reruns need the same `payTo`, `amount`, `asset` and `network` as the
+  settlement. A `x402()` with other terms does not accept it.
+- Strict mode and this library's `x402()` only. Behind `@x402/hono`, which
+  settles after the handler, the option changes nothing.
+- Until a rerun succeeds the payment stays on `unresolved()`, also once no rerun
+  is left. It is missing from the list only while a run is going on.
+  Someone who copied the payment can add a second record for it, so refund once
+  per transaction, not once per record. Check `record.rerun` before you refund: a run may still follow until
+  `record.rerun.deadline`.
+- A custom `SavedAnswerStore` must keep the record's `rerun` field. A store that
+  drops it never reruns.
 
 ## Header size on Node
 

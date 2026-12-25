@@ -9,6 +9,7 @@ import type { RequestHandler } from "express";
 import {
   HEADER_PAYMENT_SIGNATURE,
   createSeller,
+  handlePayment,
   isSeller,
   type Seller,
   type SellerOptions,
@@ -24,6 +25,7 @@ export {
 } from "@sui-x402/core";
 export type {
   Claim,
+  FailedRun,
   FacilitatorErrorKind,
   PaymentRecord,
   SavedAnswer,
@@ -44,11 +46,7 @@ export type {
 export function x402(options: SellerOptions | Seller): RequestHandler {
   const seller = isSeller(options) ? options : createSeller(options);
   return (req, res, next) => {
-    seller
-      .handle({
-        url: urlOf(req),
-        paymentSignature: req.get(HEADER_PAYMENT_SIGNATURE) ?? null,
-      })
+    handlePayment(seller, { url: urlOf(req), paymentSignature: req.get(HEADER_PAYMENT_SIGNATURE) ?? null }, req)
       .then((decision) => {
         if (decision.kind === "respond") {
           // Not `res.json`: `json spaces` would reformat the 402 body and break

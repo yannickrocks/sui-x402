@@ -164,7 +164,9 @@ after `Retry-After`. If the first attempt did settle, the resend is answered
 withholds the content. The exception is a settlement answered
 `settlement_pending`: one retry within five minutes can still get its success.
 Saved answers (`savedAnswers()` for Hono and Express, `withSavedAnswers()` for
-Next.js) return the paid answer when the first response was lost.
+Next.js) return the paid answer when the first response was lost. With the
+opt-in `shouldRerunFailedHandler`, a resend also runs a handler that failed after
+a strict-mode settlement again, without a second payment.
 
 The payer will sign a **second, different** payment at most once per call, and
 only when:
