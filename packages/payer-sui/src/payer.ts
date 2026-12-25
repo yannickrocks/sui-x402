@@ -14,6 +14,7 @@ import {
   HEADER_PAYMENT_SIGNATURE,
   HeaderError,
   MAX_HEADER_CHARS,
+  PAYMENT_IDENTIFIER,
   PaymentPayload,
   PaymentRequired,
   SettleResponse,
@@ -22,7 +23,6 @@ import {
   encodeHeader,
   retryHint,
   type PaymentRequirements,
-  type Resource,
   type RetryHint,
 } from "@sui-x402/core";
 import { type SelectOptions, selectRequirement } from "./select.js";
@@ -149,6 +149,16 @@ const readTerms = async (
   const raw = await readBoundedJson(response);
   const parsed = PaymentRequired.safeParse(raw);
   return parsed.success ? { document: parsed.data, raw } : null;
+};
+
+const withPaymentId = (declared: unknown): Pick<PaymentPayload, "extensions"> => {
+  if (typeof declared !== "object" || declared === null || !("info" in declared)) return {};
+  const id = `pay_${crypto.randomUUID().replaceAll("-", "")}`;
+  return {
+    extensions: {
+      [PAYMENT_IDENTIFIER]: { ...declared, info: Object.assign({}, declared.info, { id }) },
+    },
+  };
 };
 
 /** The chosen offer as the seller wrote it, keys this schema does not know included. */
@@ -291,7 +301,7 @@ export class SuiX402Payer {
       const { built, header } = await this.#sign(
         requirement,
         offer,
-        terms.document.resource
+        terms.document
       );
       const sent = { digest: built.digest, accepted: requirement };
       const { response, terms: next } = await this.#sendWithBackoff(
@@ -325,7 +335,7 @@ export class SuiX402Payer {
   async #sign(
     requirement: PaymentRequirements,
     offer: unknown,
-    resource: Resource
+    { resource, extensions }: PaymentRequired
   ): Promise<{ built: BuiltPayment; header: string }> {
     const windowMs = requirement.maxTimeoutSeconds * 1000;
     const startedAt = this.#now();
@@ -338,6 +348,7 @@ export class SuiX402Payer {
       resource,
       accepted: offer,
       payload: { transaction: toBase64(built.bytes), signature },
+      ...withPaymentId(extensions?.[PAYMENT_IDENTIFIER]),
     };
     // Validated, not rewritten: the header carries the seller's own `accepted` object.
     PaymentPayload.parse(payload);

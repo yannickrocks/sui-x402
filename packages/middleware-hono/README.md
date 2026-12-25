@@ -79,6 +79,84 @@ mode attaches no `PAYMENT-RESPONSE`; the outcome reaches only your
 `onSettled` / `onSettleFailure` callbacks. Use strict for anything you would
 not give away.
 
+## Resent payments
+
+If the connection drops after a buyer paid, the facilitator refuses the same
+payment a second time and the buyer never gets the content. `savedAnswers()`
+keeps each paid answer and returns it when the same payment arrives again for
+the same request. Your handler does not run again.
+
+Mount it before the paywall. It works with `x402()` in strict mode and with
+`paymentMiddleware` from `@x402/hono`:
+
+```ts
+import { MemoryAnswerStore, savedAnswers, x402 } from "@sui-x402/hono";
+
+const store = new MemoryAnswerStore();
+app.use("/paid/*", savedAnswers({ store }));
+app.use("/paid/*", x402(seller));
+```
+
+A settled transaction and its signature are public on Sui, so anyone can copy a
+payment. The answer is only returned when the request also carries the buyer's
+own random ID, sent with the x402 `payment-identifier` extension and never
+written to the chain. `savedAnswers()` advertises the extension in every `402`.
+`@sui-x402/payer-sui` sends an ID from 0.3.0; with the
+official client, register an extension that sets `info.id`. A payment without an
+ID works as before and is not saved.
+
+| The buyer sends                                                 | Answer                                                    |
+| --------------------------------------------------------------- | --------------------------------------------------------- |
+| The same payment and ID again                                   | The saved answer                                          |
+| The same ID with another URL, method, body or payment           | `409`                                                     |
+| A payment whose earlier outcome is unknown                      | Goes to the paywall again; saved if it succeeds           |
+| A payment that another request is still processing             | `503` + `Retry-After`                                     |
+| The same payment after its answer was too large to save         | `409`                                                     |
+
+`store.unresolved()` lists payments that may have been taken without an answer,
+for example when a settlement stayed pending. Each record holds the
+transaction, so you can look it up on chain, refund or deliver by hand, and then
+call `store.delete(record.key)`. Before you refund, check your own logs that you
+did not already deliver for this transaction. A buyer can send a payment again
+under another ID, or after its saved answer expired, and either can add a
+record for a payment you already answered.
+
+- `expiresAt: null` means a settlement was attempted and its result is unknown,
+  or it succeeded and your handler failed. The record stays until you delete it.
+- With an `expiresAt`, no settlement by this request is known. Usually the
+  facilitator was down before settlement, or it reported the payment as already
+  used, but check it if you can. The record goes away after `ttlMs`, or earlier
+  when many newer ones arrive.
+
+Options: `ttlMs` (one hour), `maxAnswerBytes` (256 KiB), `store`, and
+`onStoreError`. `MemoryAnswerStore` keeps up to `maxRecords` (1,000) records of
+each kind. A new saved answer replaces the oldest one. When that many payments
+are running or wait for you, new payments that carry an ID get a `503`.
+
+Limits:
+
+- With `x402()`, the payment settles before your handler runs. If the handler
+  then fails, a resend gets a `402` and the handler does not run again. A
+  payment with an ID stays on the `unresolved()` list for you to deliver or
+  refund.
+- `MemoryAnswerStore` is for one process and loses everything on a restart,
+  including the unresolved list. With several instances, or to survive a crash,
+  implement `SavedAnswerStore` on shared storage with an atomic `claim` and
+  `finish`. There, a record that stays `started` for longer than your slowest
+  request belongs to a process that stopped: treat it as unresolved.
+- Another paywall must send `PAYMENT-RESPONSE` whenever it attempted a
+  settlement, as `x402()` does. `@x402/hono` does too, except when the
+  facilitator's settle answer is unreadable or an unexpected error occurs: it
+  then answers `502` or an empty `402`, and the record expires.
+- Do not call `c.req.formData()` before `savedAnswers()`: Hono then rebuilds a
+  multipart body with a new boundary, and a resend no longer matches.
+- Streaming answers are not supported: the whole answer is read before it is sent.
+- The request body is read before the payment is checked. Mount Hono's
+  `bodyLimit` first on routes that accept one.
+- Fast mode answers are never saved, because they carry no settlement.
+- Once a saved answer expires, only the facilitator stops the payment from being
+  used again. Run a version that refuses executed transactions.
+
 ## Header size on Node
 
 A signed Sui payment is up to 120 KB of base64, and Node's HTTP server rejects
@@ -117,5 +195,7 @@ Do not point production at someone else's hosted facilitator. Self-host: see
 | Export                    | What it is                                                                                                        |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `x402(options \| seller)` | Hono `MiddlewareHandler` that makes the routes it is mounted on payable.                                          |
+| `savedAnswers(options?)`  | Hono `MiddlewareHandler` that returns the saved answer when a payment is resent. Mount it before the paywall.     |
+| `MemoryAnswerStore`       | Single-process `SavedAnswerStore`, with `unresolved()` for payments that need attention.                          |
 | `createSeller(options)`   | Re-exported from `@sui-x402/core`; builds the `Seller` to share across mounts.                                    |
 | `SellerOptions`, `Seller` | Re-exported types. Options, defaults and `SettleFailure` are documented in [`@sui-x402/core`](../core/README.md). |

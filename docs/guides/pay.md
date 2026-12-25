@@ -109,7 +109,8 @@ the `Response`, unchanged.
 - `receipt` — the decoded `PAYMENT-RESPONSE` (`digest`, `payer`, `amount`,
   `network`, `accepted`, `settle`), or `null` when the header is absent or
   unreadable, or when a successful settlement names a digest other than the
-  one this payer signed.
+  one this payer signed. A receipt can describe a failed settlement:
+  check `receipt.settle.success`.
 
 Verify a receipt independently with `client.getTransaction({ digest })`.
 
