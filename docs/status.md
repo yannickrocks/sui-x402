@@ -92,7 +92,8 @@ separate service, trusted-only RPC endpoints, canary rollout — lives in the
 
 - Rebuild paths (stale transaction, drifted terms) and the same-payload resend
   after a `503`: covered by unit tests against mocked gRPC only.
-- Fast mode: every live run was strict.
+- Fast mode: the only live payment sent to a fast seller used spent coins. No
+  normal fast payment has run live.
 - Wallets with many small SUI coins: every live payment came from one coin.
 
 ## Known upstream issues
@@ -105,7 +106,7 @@ keyed on the transaction digest alone and returned a hit *before* the checks
 that bind a settlement to the caller's payment requirements, so one merchant
 could be handed another merchant's success. The cache is now also keyed on the terms.
 
-The author closed that issue in September 2026. The pin moved to `05e076c` in
+The author closed that issue in September 2026. The pin moved to `05e076c`, then `7b37727`, in
 December 2026 after a review of the changes: the findings are fixed except the
 gas station, which is only capped, so keep `ENOKI_KEY` unset. Two limits remain.
 Two facilitator processes running at once can both report success for one

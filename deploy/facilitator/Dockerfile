@@ -9,7 +9,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 ARG UPSTREAM_REPO=https://github.com/DrVelvetFog/sui-x402-facilitator
-ARG UPSTREAM_COMMIT=05e076c4728e61b8b4085a34fb1fb83d58febefe
+ARG UPSTREAM_COMMIT=7b37727254dddd6e65d4612d5d60e9a9058bc430
 RUN apk add --no-cache git \
  && git clone "$UPSTREAM_REPO" /tmp/upstream \
  && git -C /tmp/upstream checkout "$UPSTREAM_COMMIT" \

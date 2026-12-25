@@ -1,5 +1,5 @@
 {
-  "_source": "pinned upstream 05e076c, run locally",
+  "_source": "pinned upstream 7b37727, run locally",
   "_captured": "2026-12-25",
   "_note": "Semantic failures are HTTP 200 with isValid:false / success:false; 400 only for unparseable JSON. No funds moved: every transaction is garbage bytes.",
   "cases": {

@@ -140,3 +140,14 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
     the chain refuses it, and the answer is `transaction_failed` with a digest
     although nothing executed (observed on testnet). The payer does not sign again
     on that code, because the same code reports an executed, failed transaction.
+    Fixed upstream in `7b37727` (note 20).
+
+## 2026-12-25 — pin moved to `7b37727`
+
+20. **`/verify` now refuses a payment whose coins were already spent.** It looks
+    up the current version of every owned coin the transaction uses, including the
+    gas coins, and answers `invalid_exact_sui_payload_simulation_failed`. The payer
+    builds one new payment on that code, but only when its gas coin has not moved.
+    If the gas coin moved, the first payment may have executed, so the payer stops
+    with an error instead of risking a second payment (observed on testnet). A buyer can still spend the coins
+    between `/verify` and `/settle`, so only a settlement proves payment.
