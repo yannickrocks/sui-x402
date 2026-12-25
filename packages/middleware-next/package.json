@@ -1,6 +1,6 @@
 {
   "name": "@sui-x402/next",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "description": "x402 payment wrapper for Next.js route handlers on Sui",
   "keywords": [
     "x402",

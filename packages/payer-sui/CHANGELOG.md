@@ -1,5 +1,12 @@
 # @sui-x402/payer-sui
 
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [2597e6a]
+  - @sui-x402/core@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
