@@ -1,5 +1,13 @@
 # @sui-x402/payer-sui
 
+## 0.5.0
+
+### Minor Changes
+
+- 1e10cc3: Adds the `sui-x402-check` command. It pays a seller on testnet and reports what
+  happens when a payment is resent, copied, sent to another page or sent twice at
+  once.
+
 ## 0.4.0
 
 ### Minor Changes
