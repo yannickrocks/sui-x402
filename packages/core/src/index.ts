@@ -139,18 +139,26 @@ export type Supported = z.infer<typeof Supported>;
  * equals the pinned upstream table.
  */
 export const ReasonCode = z.enum([
-  "insufficient_funds",
+  "invalid_x402_version",
+  "unsupported_scheme",
+  "network_mismatch",
   "invalid_network",
   "invalid_payload",
   "invalid_payment_requirements",
-  "unsupported_scheme",
-  "invalid_x402_version",
-  "invalid_transaction_state",
-  "unexpected_verify_error",
+  "invalid_exact_sui_payload_transaction_could_not_be_decoded",
+  "invalid_exact_sui_payload_missing_sender",
+  "invalid_exact_sui_payload_invalid_signature",
+  "invalid_exact_sui_payload_missing_nonce",
+  "invalid_exact_sui_payload_invalid_expiration",
+  "invalid_exact_sui_payload_already_executed",
+  "invalid_exact_sui_payload_simulation_failed",
+  "invalid_exact_sui_payload_transfer_mismatch",
+  "invalid_exact_sui_payload_verification_error",
+  "duplicate_settlement",
+  "transaction_failed",
+  "settlement_pending",
+  "settlement_effects_mismatch",
   "unexpected_settle_error",
-  "invalid_exact_sui_payload_signature",
-  "invalid_exact_sui_payload_recipient_mismatch",
-  "invalid_exact_sui_payload_value_mismatch",
 ]);
 export type ReasonCode = z.infer<typeof ReasonCode>;
 
@@ -163,16 +171,22 @@ export const isReasonCode = (s: string): s is ReasonCode =>
  * - `rebuild_tx`: the signed bytes are stale (expired, coins consumed) → rebuild + resign
  * - `facilitator`: not the payer's fault; back off and retry the same payload
  * - `none`: terminal for this payment
+ *
+ * Also maps the codes that facilitators before upstream `0e1e6a8` send.
  */
 export type RetryHint = "refetch_terms" | "rebuild_tx" | "facilitator" | "none";
 
 export const retryHint = (code: string): RetryHint => {
   switch (code) {
     case "invalid_payment_requirements":
+    case "network_mismatch":
       return "refetch_terms";
     case "invalid_transaction_state":
+    case "invalid_exact_sui_payload_simulation_failed":
+    case "invalid_exact_sui_payload_invalid_expiration":
       return "rebuild_tx";
     case "unexpected_verify_error":
+    case "invalid_exact_sui_payload_verification_error":
     case "unexpected_settle_error":
       return "facilitator";
     default:

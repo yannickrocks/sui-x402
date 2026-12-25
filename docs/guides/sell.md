@@ -107,13 +107,13 @@ flowchart TD
   H -- no --> P402["402 + terms"]
   H -- unreadable --> P400["400 malformed"]
   H -- yes --> V["POST /verify (raw payload)"]
-  V -- "outage" --> P503["503 + Retry-After"]
+  V -- "outage, or could not check" --> P503["503 + Retry-After"]
   V -- "isValid: false" --> P402r["402 + reason code"]
   V -- "invalid_transaction_state or<br/>already_executed" --> St
   V -- "isValid: true" --> M{mode}
   M -- strict --> St["POST /settle"]
   St -- "settlement_pending: retry once" --> St
-  St -- "outage" --> P503
+  St -- "outage, or could not broadcast" --> P503
   St -- "success: false" --> P402r
   St -- "success: true, matches offer" --> OK["handler → 200 + PAYMENT-RESPONSE"]
   St -- "success: true, wrong network/amount" --> P402r
@@ -124,7 +124,7 @@ flowchart TD
 |---|---|
 | `402` + `PAYMENT-REQUIRED` | Pay these terms. The document's `error` field carries either the "header is required" message or the facilitator's reason code. |
 | `400` | The `PAYMENT-SIGNATURE` header was unreadable (`reason` says why). |
-| `503` + `Retry-After` | Facilitator outage. Resend the same payment later; the facilitator dedupes by digest. |
+| `503` + `Retry-After` | Facilitator outage. Resend the same payment later; it can never be charged twice. |
 | `200` + `PAYMENT-RESPONSE` | Paid. The header decodes to the settlement (`transaction` digest, `payer`, `amount`). |
 
 ## Header size

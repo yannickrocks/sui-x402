@@ -103,14 +103,15 @@ pass `networks` explicitly. Paying on mainnet is an opt-in the SDK will never ma
 for you.
 
 **Retries.** At most one extra payment per `fetch` call, and only when the
-seller says the terms drifted (`invalid_payment_requirements`: re-selected from
-the new terms) or the transaction went stale (`invalid_transaction_state`:
-rebuilt with a fresh nonce). Before either, the payer reads the first payment's
+seller says the terms drifted (`invalid_payment_requirements` or
+`network_mismatch`: re-selected from the new terms) or the transaction went stale
+(such as `invalid_exact_sui_payload_simulation_failed`: rebuilt with a fresh
+nonce). Before either, the payer reads the first payment's
 gas coin twice, 1.5 s apart: it must still be at the version that was signed,
 which proves that payment never executed (a transaction lookup cannot — full
 nodes answer "not found" for pruned history too). A moved coin or a failed
 lookup ends the call with `PaymentRejectedError`. A facilitator outage
-(502/503/504, or a 402 carrying `unexpected_*_error`) resends the _same_ signed
+(502/503/504, or a 402 whose reason has the `facilitator` hint) resends the _same_ signed
 payload after `Retry-After` (default 1 s then 3 s, at most twice); the
 facilitator dedupes by digest, so that can never pay twice. Every other answer
 is returned to you as-is. `fetchWithReceipt` also returns `sent` — the digest

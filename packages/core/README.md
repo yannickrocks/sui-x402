@@ -68,8 +68,8 @@ function readPayment(
 
 // After POST /verify or /settle: decide what the payer should do.
 retryHint("invalid_payment_requirements"); // "refetch_terms"
-retryHint("invalid_transaction_state"); // "rebuild_tx"
-retryHint("insufficient_funds"); // "none"
+retryHint("invalid_exact_sui_payload_simulation_failed"); // "rebuild_tx"
+retryHint("duplicate_settlement"); // "none"
 ```
 
 ## Seller core
@@ -127,7 +127,7 @@ async function paywall(
 | No `PAYMENT-SIGNATURE`                           | 402; the terms are the same JSON in the `PAYMENT-REQUIRED` header and the body                     |
 | Unreadable `PAYMENT-SIGNATURE`                   | 400 `{ error, reason }`; the facilitator is never called                                           |
 | Facilitator says the payment is invalid          | 402 whose `error` carries the facilitator's reason code, which the payer reads through `retryHint` |
-| Facilitator unreachable, slow, 5xx or unreadable | 503 + `Retry-After`; content is never served unpaid                                                |
+| Facilitator unreachable, slow, 5xx, unreadable, or unable to check or broadcast the payment | 503 + `Retry-After`; content is never served unpaid                                                |
 | Facilitator settles successfully but the result does not match the offer | 402 in `strict`; in `fast` the content is already out, so `onSettleFailure` fires with `settlement_mismatch` |
 | `strict` (default)                               | `/settle` runs before the handler; the settlement rides back in `PAYMENT-RESPONSE`                 |
 | `fast`                                           | Handler first, `settleAfter()` after; the outcome goes to `onSettled` / `onSettleFailure`          |
@@ -149,7 +149,7 @@ the identical payload and the facilitator dedupes it by transaction digest.
 | `createSavedAnswers(options)` → `SavedAnswers` | Framework-agnostic saved answers for resent payments: `handle(request, run)`. See [`@sui-x402/hono`](../middleware-hono/README.md#resent-payments) |
 | `createSeller(options)` → `Seller`                                                                                                                   | Framework-agnostic seller: `requirements`, `mode`, `paymentRequired(url, error)`, `handle(request)`, `assertFacilitatorSupports()`                                                                                                                                           |
 | `SellerOptions`, `SellerRequest`, `SellerDecision`, `Seller`, `SettleFailure`                                                                        | The types an adapter translates its framework to and from. `SettleFailure.reason` is a facilitator reason code, a `FacilitatorError` kind, or `settlement_mismatch` — the seller's own, when a settlement the facilitator called successful does not match the offer          |
-| `SellerConfigError`, `FacilitatorError`                                                                                                              | A configuration defect that must fail at startup, versus no verdict from the facilitator (`kind` ∈ `unreachable \| timeout \| http \| unparseable`, plus `status`)                                                                                                           |
+| `SellerConfigError`, `FacilitatorError`                                                                                                              | A configuration defect that must fail at startup, versus no verdict from the facilitator (`kind` ∈ `unreachable \| timeout \| http \| unparseable \| outage`, plus `status`)                                                                                                           |
 | `MAX_TRANSACTION_BASE64_CHARS` (120 000), `MAX_HEADER_CHARS` (256 KiB)                                                                               | Size caps mirrored from the reference facilitator                                                                                                                                                                                                                            |
 | `ReasonCode`, `isReasonCode`, `retryHint`                                                                                                            | Spec §9 codes + Sui analogues; `retryHint` maps a code to `refetch_terms \| rebuild_tx \| facilitator \| none`                                                                                                                                                               |
 

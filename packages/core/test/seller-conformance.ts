@@ -207,6 +207,16 @@ export function runSellerConformance(target: ConformanceTarget): void {
       ["HTTP 500", { verify: { status: 500, text: "upstream boom" } }, "http"],
       ["unreadable body", { verify: { status: 200, text: "<html>maintenance</html>" } }, "unparseable"],
       ["unexpected shape", { verify: jsonReply({ ok: "yes" }) }, "unparseable"],
+      [
+        "unable to check the payment",
+        { verify: jsonReply({ isValid: false, invalidReason: "invalid_exact_sui_payload_verification_error" }) },
+        "outage",
+      ],
+      [
+        "unable to check the payment (older facilitator)",
+        { verify: jsonReply({ isValid: false, invalidReason: "unexpected_verify_error" }) },
+        "outage",
+      ],
     ])("answers 503 + Retry-After when the facilitator is %s, never content", async (_name, script, kind) => {
       const { server } = await start(script);
       const response = await server.request("/paid/whales", {
@@ -409,6 +419,7 @@ export function runSellerConformance(target: ConformanceTarget): void {
       ["stays pending", [PENDING, PENDING], 402, { errorReason: "settlement_pending", transaction: DIGEST }],
       ["does not match the offer", [jsonReply({ ...SETTLE_OK, amount: "1" })], 402, { errorReason: "unexpected_settle_error", transaction: DIGEST }],
       ["cannot be reached", [{ throws: "socket hang up" }], 503, { errorReason: "unexpected_settle_error", transaction: "" }],
+      ["could not be attempted", [settleAnswer("unexpected_settle_error", "")], 503, { errorReason: "unexpected_settle_error", transaction: "" }],
     ])("strict: PAYMENT-RESPONSE reports the failure when the settlement %s", async (_name, settle, status, expected) => {
       const { response } = await payOnce(settle);
 
@@ -467,6 +478,17 @@ export function runSellerConformance(target: ConformanceTarget): void {
       expect((await expectTerms(response, "/paid/whales")).error).toBe(reason);
       expect(server.handlerCalls()).toBe(0);
       expect(order).toEqual(["/verify", "/settle"]);
+    });
+
+    it("strict: answers 503 + Retry-After and withholds the content when settle could not be attempted", async () => {
+      const { response, server, order, failures } = await payOnce([settleAnswer("unexpected_settle_error", "")]);
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("retry-after")).toBe("5");
+      expect(await response.json()).toEqual({ error: "facilitator unavailable", kind: "outage" });
+      expect(server.handlerCalls()).toBe(0);
+      expect(order).toEqual(["/verify", "/settle"]);
+      expect(failures).toEqual([{ reason: "unexpected_settle_error", payer: PAYER, digest: null }]);
     });
 
     it("strict: a retried success that does not match the offer is withheld", async () => {

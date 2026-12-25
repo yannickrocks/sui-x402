@@ -11,7 +11,7 @@ ever holds your funds or keys.
 > every push to master; more than a dozen settlements on chain as of
 > 2026-08-27 (see [Proof](#proof)). Mainnet is gated behind
 > explicit opt-ins, and a mainnet facilitator deployment is additionally on
-> hold until the upstream security fixes are reviewed and pinned — see
+> hold until its own security review — see
 > [status](docs/status.md#known-upstream-issues).
 
 ## The problem

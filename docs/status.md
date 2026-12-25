@@ -6,10 +6,10 @@ Last updated 2026-12-24.
 
 | Area                                                     | State                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@sui-x402/core`, `payer-sui`, `hono`, `express`, `next` | Complete for testnet. 357 unit and conformance tests. Published on npm; 0.2.0 adds the seller-side settle validation.                                                                                                                |
+| `@sui-x402/core`, `payer-sui`, `hono`, `express`, `next` | Complete for testnet. 557 unit and conformance tests. Published on npm; 0.2.0 adds the seller-side settle validation.                                                                                                                |
 | Live settlement                                          | Proven. The live loop settles a real $0.01 testnet payment on every push to master through this project's Railway facilitator; more than a dozen settlements on chain as of 2026-08-27, each verified.                                        |
 | CI                                                       | Typecheck and unit tests on every push; the live loop runs on pushes to `master` when `PAYER_SECRET_KEY` is configured.                                                                                                                       |
-| Mainnet                                                  | Gated, and on hold. Sellers need `allowMainnet: true`; payers need the mainnet genesis digest in `chainIdentifiers` (see below). Beyond those opt-ins, a mainnet facilitator deployment waits on reviewing and pinning the reference facilitator's fixes — see "Known upstream issues".                                                                                                                           |
+| Mainnet                                                  | Gated, and on hold. Sellers need `allowMainnet: true`; payers need the mainnet genesis digest in `chainIdentifiers` (see below). Beyond those opt-ins, a mainnet facilitator deployment waits on its own security review — see "Known upstream issues".                                                                                                                           |
 | Facilitator hosting                                      | Deployed to Railway from `deploy/facilitator/`: `https://facilitator-production-1e79.up.railway.app` (testnet).                                                                                                                               |
 
 Digests of the first three settlements:
@@ -97,30 +97,32 @@ separate service, trusted-only RPC endpoints, canary rollout — lives in the
 
 ## Known upstream issues
 
-A pre-mainnet security review of the pinned facilitator commit found ten
+A security review of the first pinned facilitator commit (`37bb8f7`) found ten
 confirmed defects, two of them critical, reported as
 [sui-x402-facilitator#3](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/3).
-The one that matters most for correctness: its settle idempotency cache is
-keyed on the transaction digest alone and returns a hit *before* the checks
+The one that mattered most for correctness: its settle idempotency cache was
+keyed on the transaction digest alone and returned a hit *before* the checks
 that bind a settlement to the caller's payment requirements, so one merchant
-can be handed another merchant's success. Sellers here validate the settlement
-against their own offer as partial cover ([concepts](concepts.md)), but the
-response carries no `payTo`, so that case cannot be caught seller-side.
+could be handed another merchant's success. The cache is now also keyed on the terms.
 
-The author closed that issue in September 2026, reporting each finding fixed or
-disabled. This repo's pin has not moved, so the defects still apply to the
-version deployed from here. **A mainnet facilitator deployment is on hold until
-the new code is reviewed and pinned.** Everything else for it is ready: the endpoint pair, the
+The author closed that issue in September 2026. The pin moved to `05e076c` in
+December 2026 after a review of the changes: the findings are fixed except the
+gas station, which is only capped, so keep `ENOKI_KEY` unset. Two limits remain.
+Two facilitator processes running at once can both report success for one
+payment, so run one instance. A restart forgets which payments were pending, so
+a retry then gets `duplicate_settlement`.
+
+**A mainnet facilitator deployment is on hold until its own security review.** Everything else for it is ready: the endpoint pair, the
 alerting, and the offline enable and rollback rehearsals.
 
-Newer facilitator versions answer a repeated or unconfirmed settlement with three more
+The pinned facilitator answers a repeated or unconfirmed settlement with three
 reason codes (`invalid_exact_sui_payload_already_executed`,
 `duplicate_settlement`, `settlement_pending`). Releases after 0.2.0 handle them:
 the seller retries a pending settlement once, and asks `/settle` about a resent
 payment that `/verify` calls already executed. In strict mode, and for such a
 resent payment in either mode, it delivers only on a matching success. The payer
-never signs a second payment on any of the three. Newer versions also require an expiration with both epochs set, which
-`@sui-x402/payer-sui` 0.1.0 does not send; 0.1.1 and 0.2.0 do.
+never signs a second payment on any of the three. It also requires an expiration with both epochs set, which
+`@sui-x402/payer-sui` 0.1.0 does not send; 0.1.1 and later do.
 
 Separately, sponsored settlement was requested as
 [sui-x402-facilitator#4](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/4)

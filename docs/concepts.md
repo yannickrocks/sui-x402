@@ -103,14 +103,13 @@ checks the digest is not already on chain, broadcasts, and waits for finality.
 
 | Status | When | Body |
 |---|---|---|
-| `402` | No `PAYMENT-SIGNATURE`, or the facilitator rejected the payment | The terms document; `error` holds the reason (`"PAYMENT-SIGNATURE header is required"` or a reason code such as `insufficient_funds`) |
+| `402` | No `PAYMENT-SIGNATURE`, or the facilitator rejected the payment | The terms document; `error` holds the reason (`"PAYMENT-SIGNATURE header is required"` or a reason code such as `duplicate_settlement`) |
 | `400` | The header is present but unreadable | `{ "error": "malformed PAYMENT-SIGNATURE", "reason": "not_base64" \| "not_json" \| "schema" \| … }` |
-| `503` + `Retry-After` | The facilitator is unreachable, slow, answered 5xx, or answered something unparseable | `{ "error": "facilitator unavailable", "kind": "unreachable" \| "timeout" \| "http" \| "unparseable" }` |
+| `503` + `Retry-After` | The facilitator is unreachable, slow, answered 5xx, answered something unparseable, or could not check or broadcast the payment | `{ "error": "facilitator unavailable", "kind": "unreachable" \| "timeout" \| "http" \| "unparseable" \| "outage" }` |
 | `200` (your handler) | Settled | Your response + `PAYMENT-RESPONSE` |
 
 Most reason codes are the facilitator's (`invalid_payment_requirements`,
-`invalid_transaction_state`, `insufficient_funds`, `unexpected_settle_error`,
-…). `@sui-x402/core` exports them as `ReasonCode` and maps each to a
+`invalid_exact_sui_payload_simulation_failed`, `duplicate_settlement`, …). `@sui-x402/core` exports them as `ReasonCode` and maps each to a
 `retryHint`: `refetch_terms`, `rebuild_tx`, `facilitator`, or `none`.
 
 One reason comes from the seller rather than the facilitator:
@@ -127,7 +126,7 @@ below).
 | Settlement failure | content withheld, `402` | content already served; reported to `onSettleFailure` |
 | Settlement that does not match the offer | content withheld, `402` | content already served; `onSettleFailure` with `settlement_mismatch` |
 | `PAYMENT-RESPONSE` | yes | no — the outcome reaches `onSettled` / `onSettleFailure` only |
-| Risk | none beyond the chain's | the payer's coins can be spent elsewhere between verify and settle |
+| Risk | none beyond the chain's | a payer can get content for free, repeatedly, with coins that are already spent or are spent before settle |
 
 Use strict for anything you would not give away. On serverless hosts that
 freeze a function after the response, fast mode may never settle — use strict.
@@ -158,17 +157,24 @@ flowchart LR
 ## Idempotency and retries
 
 The facilitator deduplicates settlement by transaction digest: the same signed
-bytes always resolve to the same outcome, even across a facilitator restart.
-This is what makes a `503` safe — the payer resends the identical payload after
-`Retry-After`, and at worst it gets the original result.
+bytes can never be charged twice, even across a facilitator restart. This is
+what makes a `503` safe for the payer's money: it resends the identical payload
+after `Retry-After`. If the first attempt did settle, the resend is answered
+`402` with `duplicate_settlement`, which is not proof of payment, so the seller
+withholds the content. The exception is a settlement answered
+`settlement_pending`: one retry within five minutes can still get its success.
+Use `savedAnswers()` (Hono) to return the paid answer
+when the first response was lost.
 
 The payer will sign a **second, different** payment at most once per call, and
 only when:
 
-- the seller says the terms drifted (`invalid_payment_requirements`) — the
-  payer re-reads the new terms; or
-- the seller says the transaction went stale (`invalid_transaction_state`) —
-  the payer rebuilds with a fresh nonce;
+- the seller says the terms drifted (`invalid_payment_requirements`,
+  `network_mismatch`) — the payer re-reads the new terms; or
+- the seller says the transaction went stale
+  (`invalid_exact_sui_payload_simulation_failed`,
+  `invalid_exact_sui_payload_invalid_expiration`, or `invalid_transaction_state`
+  from older facilitators) — the payer rebuilds with a fresh nonce;
 
 and in both cases only after reading the first payment's gas coin twice,
 1.5 seconds apart, at the version it was signed with. Any execution of a Sui
@@ -177,8 +183,8 @@ never ran. A moved coin, or a failed lookup, ends the call with
 `PaymentRejectedError`. Transaction lookups are deliberately not used for this:
 a full node answers "not found" for pruned history too.
 
-A `402` carrying `unexpected_verify_error` / `unexpected_settle_error`, or a
-`502`/`503`/`504`, is treated as a facilitator outage: resend the same bytes,
+A `502`/`503`/`504`, or a `402` whose reason maps to the `facilitator` hint
+(such as `unexpected_settle_error`), is treated as a facilitator outage: resend the same bytes,
 up to twice, honouring `Retry-After` (capped at 30 s).
 
 
@@ -188,7 +194,7 @@ What the payer does with the answer to a paid request:
 stateDiagram-v2
   [*] --> Sent: signed payment sent
   Sent --> Done: 2xx / any non-402 (returned as-is)
-  Sent --> Resend: 502 · 503 · 504 · unexpected_*_error
+  Sent --> Resend: 502 · 503 · 504 · facilitator hint
   Resend --> Sent: same bytes, after Retry-After (≤ 2×)
   Sent --> Guard: 402 with a rebuild reason code
   Guard --> Rebuild: gas coin unmoved (2 reads)

@@ -49,10 +49,9 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
    **Updated Sui exact spec (2026-10).** The scheme now requires
    `ValidDuring` with both `minEpoch` and `maxEpoch` set, `maxEpoch -
    minEpoch <= 1` (SHOULD be current and next epoch), and no timestamps. The
-   payer sets `minEpoch = epoch`, `maxEpoch = epoch + 1`. The pinned upstream
-   facilitator never inspects expiration, so live behavior does not enforce
-   this; a spec-conformant facilitator would answer
-   `invalid_exact_sui_payload_invalid_expiration`. When the seller sets `extra.nonce`, the payer adds a
+   payer sets `minEpoch = epoch`, `maxEpoch = epoch + 1`. The pinned
+   upstream enforces this since `05e076c` and answers
+   `invalid_exact_sui_payload_invalid_expiration` otherwise. When the seller sets `extra.nonce`, the payer adds a
    raw `Pure` input holding exactly the decoded bytes (not BCS). The spec only
    says "valid Base64"; the payer is slightly stricter and also refuses an
    empty nonce (`invalid_nonce`).
@@ -60,13 +59,8 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
    Not adopted, by design or because live behavior wins (rule 9): the
    spec's facilitator-cosigned sponsorship (`extra.feePayer`,
    `extra.maxGasBudget`, empty gas payment), since the reference facilitator
-   declined to settle sponsored payments (sui-x402-facilitator#4); the spec reason-code
-   renames (for example `invalid_exact_sui_payload_already_executed`) are
-   absent from the pinned upstream ERR table and so from `ReasonCode`, though
-   the seller and payer handle the repeated and pending settlement codes that
-   newer facilitator versions send; `sui:devnet`, array signatures,
-   seller-side nonce derivation, address-balance gasless transfers, and
-   exact-equality payTo credit (upstream uses `>=`) are unimplemented.
+   declined to settle sponsored payments (sui-x402-facilitator#4); `sui:devnet`, array signatures,
+   seller-side nonce derivation, and address-balance gasless transfers are unimplemented.
 
 9. **Reason codes on a seller's repeat 402 (our convention).** The spec does
    not say how a seller reports a rejected payment. Our middleware answers
@@ -124,3 +118,25 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
     facilitator cannot send. Chainstack also accepts its key as a URL path
     segment, which is what makes a keyed failover endpoint possible without
     modifying the facilitator. Recorded as [D16](decisions.md).
+
+## 2026-12-25 — pin moved to `05e076c`
+
+16. **The pinned facilitator now uses the updated spec's reason codes.** Compared
+    with `37bb8f7` (note 6): a failed dry-run is
+    `invalid_exact_sui_payload_simulation_failed`, a bad or passed epoch window is
+    `invalid_exact_sui_payload_invalid_expiration`, garbage bytes are
+    `invalid_exact_sui_payload_transaction_could_not_be_decoded`, and a payload
+    accepted for another network is `network_mismatch`. `payTo` must now receive
+    exactly the amount.
+17. **An RPC outage is still answered with HTTP 200.** `/verify` sends
+    `invalid_exact_sui_payload_verification_error` and `/settle` sends
+    `unexpected_settle_error` with an empty `transaction`. Neither is a verdict on
+    the payment, so the seller answers `503` instead of `402`.
+18. **A repeated settlement is no longer answered with the original success.** It
+    gets `duplicate_settlement`, except the retry of a settlement answered
+    `settlement_pending` in the last five minutes by the same process.
+19. **A payment whose coins were already spent passes `/verify`.** The node
+    simulates against the latest object versions. `/settle` then broadcasts it,
+    the chain refuses it, and the answer is `transaction_failed` with a digest
+    although nothing executed (observed on testnet). The payer does not sign again
+    on that code, because the same code reports an executed, failed transaction.

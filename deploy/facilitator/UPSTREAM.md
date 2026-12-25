@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | Repo | https://github.com/DrVelvetFog/sui-x402-facilitator |
-| License | Apache-2.0 © UIG Studios LLC |
-| Pinned commit | `37bb8f7920bd602f9c209cab36b38f226cd1c3ea` |
-| Commit date | 2026-08-07 ("fix(rpc): match only genuine tx-lookup misses in the replay guard") |
-| Pinned on | 2026-08-22 |
+| License | Apache-2.0 © UIG Studios LLC. Files under `conformance/` are AGPL-3.0-or-later; our image does not include them |
+| Pinned commit | `05e076c4728e61b8b4085a34fb1fb83d58febefe` |
+| Commit date | 2026-12-24 ("feat(examples): add a one-file shop and a testnet buyer") |
+| Pinned on | 2026-12-25, after reading the changes since `37bb8f7` ([result](../../docs/status.md#known-upstream-issues)) |
 | Vendored as | git submodule at `deploy/facilitator/upstream` — **unmodified** |
 
 Rule: we never edit files under `upstream/`. All deploy config (Dockerfile,

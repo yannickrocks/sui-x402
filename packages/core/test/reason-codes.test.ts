@@ -38,7 +38,11 @@ describe("retryHint", () => {
   it.each<[string, ReturnType<typeof retryHint>]>([
     ["invalid_payment_requirements", "refetch_terms"],
     ["invalid_transaction_state", "rebuild_tx"],
+    ["invalid_exact_sui_payload_simulation_failed", "rebuild_tx"],
+    ["invalid_exact_sui_payload_invalid_expiration", "rebuild_tx"],
+    ["network_mismatch", "refetch_terms"],
     ["unexpected_verify_error", "facilitator"],
+    ["invalid_exact_sui_payload_verification_error", "facilitator"],
     ["unexpected_settle_error", "facilitator"],
     ["insufficient_funds", "none"],
     ["invalid_exact_sui_payload_signature", "none"],
@@ -46,6 +50,8 @@ describe("retryHint", () => {
     ["invalid_exact_sui_payload_already_executed", "none"],
     ["duplicate_settlement", "none"],
     ["settlement_pending", "none"],
+    ["transaction_failed", "none"],
+    ["settlement_effects_mismatch", "none"],
   ])("%s → %s", (code, hint) => {
     expect(retryHint(code)).toBe(hint);
   });

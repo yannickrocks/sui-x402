@@ -206,7 +206,7 @@ interface Attempt {
  * says the terms drifted (§8.11) or the transaction went stale (§8.12) — and
  * only after the first payment's gas coin is seen unmoved on chain, twice,
  * which proves that payment never executed. A facilitator outage (502/503/504,
- * or a 402 carrying `unexpected_*_error`) resends the *same* signed payload
+ * or a 402 whose reason has the `facilitator` hint) resends the *same* signed payload
  * after `Retry-After`, which the facilitator dedupes by digest (§8.7, §8.9).
  * Every other answer is returned to the caller as-is.
  */

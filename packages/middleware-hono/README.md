@@ -61,7 +61,7 @@ a boot failure instead of a per-request `503`.
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | `402` + `PAYMENT-REQUIRED` | Terms, or a rejected payment. The body is the same JSON as the base64 header, and its `error` field carries the facilitator's reason code. | Build a payment against `accepts[0]`, or read the reason code through core's `retryHint` and retry, refetch terms, or give up. |
 | `400`                      | The `PAYMENT-SIGNATURE` header itself is unreadable (not base64, not JSON, wrong shape, over the size cap). The body carries `reason`.     | Fix the client. Retrying the same header cannot help.                                                                          |
-| `503` + `Retry-After`      | The facilitator could not be reached or could not be understood. No verdict was reached and no content was served.                         | Wait `Retry-After` seconds and resend the identical payload — the facilitator dedupes by digest, so a retry cannot pay twice.  |
+| `503` + `Retry-After`      | The facilitator could not be reached or understood, or could not check or broadcast the payment. No content was served.                         | Wait `Retry-After` seconds and resend the identical payload; it can never be charged twice. If it had already settled, the answer is `402` `duplicate_settlement`; see saved answers.  |
 | `200` + `PAYMENT-RESPONSE` | Paid. The header carries the settlement, including the transaction digest.                                                                 | Nothing.                                                                                                                       |
 
 ## Strict vs fast
@@ -73,8 +73,9 @@ The settlement digest reaches the payer in `PAYMENT-RESPONSE`.
 
 `mode: "fast"` serves the content as soon as verification passes and settles
 behind the response, so the payer waits only for the dry-run. The cost is
-equivocation: between verify and settle the payer's coins can be spent
-elsewhere, and then you have served something you were never paid for. Fast
+that you may never be paid: a payment whose coins are already spent still passes
+verification, and coins can also be spent before settlement. A dishonest payer
+can repeat this for free, so use it only for content you can afford to give away. Fast
 mode attaches no `PAYMENT-RESPONSE`; the outcome reaches only your
 `onSettled` / `onSettleFailure` callbacks. Use strict for anything you would
 not give away.

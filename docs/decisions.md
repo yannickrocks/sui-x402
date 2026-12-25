@@ -40,8 +40,8 @@ build. The nonce makes a rebuilt payment a distinct transaction. A seller's
 **D7 · Second payments are gated by reason code and proven safe on chain.**
 Review found a double-payment path: a late facilitator-side error plus a
 closed local window made the payer sign a second transaction. Now a repeat
-`402` is re-paid only on `invalid_payment_requirements` or
-`invalid_transaction_state`, and only after the first payment's gas coin is
+`402` is re-paid only when its reason says the terms changed or the transaction
+went stale (`retryHint` `refetch_terms` or `rebuild_tx`), and only after the first payment's gas coin is
 read twice, 1.5 s apart, at the version that was signed. Any execution moves
 the gas coin, so an unmoved coin is proof of non-execution. Transaction
 lookups are not used for this: full nodes answer "not found" for pruned
@@ -80,10 +80,11 @@ client that aborts mid-body is still settled.
 
 **D13 · A payment `/verify` calls executed falls through to `/settle`.**
 The facilitator's `/verify` rejects an already-executed payment with
-`invalid_transaction_state` (newer versions:
-`invalid_exact_sui_payload_already_executed`) while `/settle` reconstructs the prior settlement. Without the
-fallthrough, a payer resending after a lost settle response could never
-redeem a payment it had made. The seller now settles on those two codes and
+`invalid_exact_sui_payload_already_executed` (older versions:
+`invalid_transaction_state`). Only `/settle` can still confirm it, for a payment
+it had answered `settlement_pending`; every other repeat is
+`duplicate_settlement`. Without the fallthrough, a payer whose settlement
+landed late could never redeem a payment it had made. The seller now settles on those two codes and
 fulfils only on `success: true`; `duplicate_settlement` is not proof of payment.
 
 **D14 · Withdrawn: sponsored payments through the facilitator's gas station.**

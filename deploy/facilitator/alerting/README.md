@@ -12,8 +12,8 @@ Money-at-risk (these three, and only these):
 
 | line                                | meaning                                                                                                                                     |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `settle error:`                     | post-broadcast/unexpected failure — the transaction may have broadcast (funds moved) while settle reported failure and discarded the digest |
-| `executed but payTo received … < …` | executed but underpaid                                                                                                                      |
+| `settle error:`                     | post-broadcast/unexpected failure — the transaction may have broadcast (funds moved) while settle reported failure                          |
+| `executed but payTo received …`     | executed for another amount                                                                                                                   |
 | `settle failed on-chain …`          | executed, failed on-chain                                                                                                                   |
 
 **Not** `settle rejected (…)` — a pre-broadcast rejection. It is benign, common,
