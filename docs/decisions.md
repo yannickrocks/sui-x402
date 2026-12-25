@@ -154,6 +154,19 @@ attempted, so the seller now sends that header on failed settlements too. Only
 those records are permanent; others expire, or anyone could fill the store with
 payments that were never settled.
 
+**D18 · A handler that failed after settlement may run again, if the seller opts in.**
+Strict mode settles first, so a failed handler leaves a buyer who paid without
+content. `shouldRerunFailedHandler` lets the same payment and ID run it again,
+without a second `/verify` or `/settle`: the seller's own middleware remembers
+that it settled, and under which terms. It is off by default because a handler
+with side effects then does them more than once. Runs are limited to 3 within
+`ttlMs` of the first failure, so a handler that always fails cannot be called for
+free forever. Settling after the handler was the alternative, and is what the
+official paywalls do; strict mode exists to avoid serving before the money has
+moved. Risks: the store's `started` claim is the only thing that keeps two
+instances from running at once, and a store that drops the `rerun` field never
+reruns. Ambiguity: a 4xx is read as a deliberate answer.
+
 ## Evidence
 
 - Wire schemas are derived from captured live facilitator responses

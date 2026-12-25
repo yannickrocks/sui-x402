@@ -23,6 +23,7 @@ import {
   cookiesToAdd,
   createSavedAnswers,
   createSeller,
+  handlePayment,
   isSeller,
   readBodyUpTo,
   type SavedAnswersOptions,
@@ -33,6 +34,7 @@ import {
 export { MemoryAnswerStore, createSeller } from "@sui-x402/core";
 export type {
   Claim,
+  FailedRun,
   PaymentRecord,
   SavedAnswer,
   SavedAnswerStore,
@@ -49,10 +51,11 @@ export function x402(options: SellerOptions | Seller): MiddlewareHandler {
   const seller = isSeller(options) ? options : createSeller(options);
 
   return async (c, next) => {
-    const decision = await seller.handle({
-      url: c.req.url,
-      paymentSignature: c.req.header(HEADER_PAYMENT_SIGNATURE) ?? null,
-    });
+    const decision = await handlePayment(
+      seller,
+      { url: c.req.url, paymentSignature: c.req.header(HEADER_PAYMENT_SIGNATURE) ?? null },
+      c
+    );
     if (decision.kind === "respond")
       return c.json(decision.body, decision.status, decision.headers);
 
@@ -77,6 +80,7 @@ export function savedAnswers(options?: SavedAnswersOptions): MiddlewareHandler {
     let hasRun = false;
     const answer = await answers.handle(
       {
+        origin: c,
         method: c.req.method,
         url: c.req.url,
         paymentSignature: c.req.header(HEADER_PAYMENT_SIGNATURE) ?? null,

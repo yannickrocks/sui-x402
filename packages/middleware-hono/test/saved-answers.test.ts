@@ -22,13 +22,12 @@ const honoTarget: SavedAnswersTarget<MiddlewareHandler> = {
     {
       name: "@x402/hono",
       isOurs: false,
-      isThrowKeptForGood: false,
       create: ({ client }) =>
         paymentMiddleware({ "/paid/*": { accepts } }, new x402ResourceServer(client).register("sui:*", new ExactSuiScheme())),
     },
-    { name: "@sui-x402/hono", isOurs: true, isThrowKeptForGood: true, create: (facilitator) => x402(sellerOptions(facilitator)) },
+    { name: "@sui-x402/hono", isOurs: true, create: (facilitator) => x402(sellerOptions(facilitator)) },
   ],
-  serve: async ({ paywall, store, handler, outer }) => {
+  serve: async ({ paywall, store, handler, outer, options }) => {
     const app = new Hono();
     app.onError((_, c) => c.text("failed", 500));
     if (outer)
@@ -36,7 +35,7 @@ const honoTarget: SavedAnswersTarget<MiddlewareHandler> = {
         for (const [name, value] of outer(c.req.raw)) c.header(name, value, { append: name === "set-cookie" });
         await next();
       });
-    app.use("/paid/*", savedAnswers({ store }));
+    app.use("/paid/*", savedAnswers({ store, ...options }));
     app.use("/paid/*", paywall);
     app.all("/paid/*", (c) => handler(c.req.raw));
     return { send: async (path, init) => app.request(`${ORIGIN}${path}`, init) };
@@ -94,5 +93,21 @@ describe("savedAnswers and Hono", () => {
     expect(again.headers.get("x-request-id")).toBe("2");
     expect(again.headers.get("cache-control")).toBe("private, no-store");
     expect(again.headers.get("content-type")).toBe("application/json");
+  });
+
+  it("reruns a handler that threw something other than an Error", async () => {
+    const facilitator = createFacilitator();
+    const app = new Hono();
+    app.use("/paid/*", savedAnswers({ shouldRerunFailedHandler: true }));
+    app.use("/paid/*", x402(sellerOptions(facilitator)));
+    let runs = 0;
+    app.get("/paid/a", (c) => {
+      if (++runs === 1) throw "boom";
+      return c.text("content");
+    });
+    const send = () => app.request(`${ORIGIN}/paid/a`, { headers: { [HEADER_PAYMENT_SIGNATURE]: header } });
+    await expect(Promise.resolve(send())).rejects.toBe("boom");
+    expect(await (await send()).text()).toBe("content");
+    expect(facilitator.settleCalls()).toBe(1);
   });
 });

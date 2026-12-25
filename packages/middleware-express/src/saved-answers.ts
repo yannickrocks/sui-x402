@@ -3,6 +3,7 @@ import {
   HEADER_PAYMENT_SIGNATURE,
   cookiesToAdd,
   createSavedAnswers,
+  ruleOutRerun,
   type SavedAnswersOptions,
 } from "@sui-x402/core";
 import { urlOf } from "./url.js";
@@ -24,13 +25,14 @@ export function savedAnswers(options?: SavedAnswersOptions): RequestHandler {
     answers
       .handle(
         {
+          origin: req,
           method: req.method,
           url: urlOf(req),
           paymentSignature: req.get(HEADER_PAYMENT_SIGNATURE) ?? null,
           readBody: (maxBytes) => readBody(req, maxBytes),
         },
         () => {
-          const capture = captureResponse(res);
+          const capture = captureResponse(res, () => ruleOutRerun(req));
           restore = capture.restore;
           next();
           return capture.response;
@@ -65,7 +67,7 @@ const send = (res: ExpressResponse, answer: Response, body: Buffer): void => {
   res.end(body);
 };
 
-const captureResponse = (res: ExpressResponse) => {
+const captureResponse = (res: ExpressResponse, onGiveUp: () => void) => {
   const { writeHead, write, end, flushHeaders } = res;
   const chunks: Buffer[] = [];
   let isHeadWritten = false;
@@ -119,6 +121,7 @@ const captureResponse = (res: ExpressResponse) => {
       if (isEnded) return;
       timer = setTimeout(() => {
         isEnded = true;
+        onGiveUp();
         reject(new Error("saved answers: the client disconnected and the response never ended"));
       }, GIVE_UP_AFTER_DISCONNECT_MS).unref();
     };

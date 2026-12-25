@@ -38,7 +38,8 @@ An agent pays it with `@sui-x402/payer-sui`; `curl -i` shows the 402 and its
 If the connection drops after a buyer paid, the facilitator refuses the same
 payment a second time. `withSavedAnswers()` keeps each paid answer and returns it
 when the same payment arrives again for the same request. Your handler does not
-run again. Wrap it around the paywall, `withX402` in strict mode or `withX402`
+run again,
+unless it failed and you set `shouldRerunFailedHandler`. Wrap it around the paywall, `withX402` in strict mode or `withX402`
 from `@x402/next`:
 
 ```ts
@@ -72,10 +73,13 @@ Limits:
 - The default store is in memory, for one process. On serverless or with several
   instances, pass a shared `store`.
 - `redirect()` and `notFound()` from `next/navigation` throw, which leaves the
-  payment on the unresolved list. Return `Response.redirect()` or a `404`
+  payment on the unresolved list. They do not count as a failed handler and are not rerun. Return `Response.redirect()` or a `404`
   response instead.
-- A handler that throws behind `@x402/next` leaves a permanent record although
-  nothing was charged; return a `500` instead.
+- A handler that throws behind `@x402/next`, which settles after the handler,
+  leaves a record for `ttlMs` although nothing was charged.
+- Pass the same `Request` object from `withSavedAnswers` to `withX402`. If a
+  wrapper in between creates a new one, a failed handler is not rerun, and a
+  payment whose handler threw is listed only for `ttlMs`.
 - Cookies set through `cookies()` from `next/headers` are not saved.
 - Streaming does not work: the whole answer is read before it is sent.
 - The request body is read before the payment is checked. A request with a
@@ -84,8 +88,13 @@ Limits:
 - An answer over `maxAnswerBytes` (256 KiB) is not saved: a buyer who
   disconnects before receiving it cannot collect it, and the payment is not on
   `unresolved()`. Raise the limit if your answers are large.
-- If your handler fails after the payment settled, a resend gets a `402`. The
-  payment stays on `store.unresolved()` for you to deliver or refund.
+- If your handler fails after the payment settled, a resend gets a `402`,
+  unless you set `shouldRerunFailedHandler`. The payment stays on
+  `store.unresolved()` for you to deliver or refund.
+- `shouldRerunFailedHandler: true` runs a handler that threw or answered 5xx
+  again when the buyer resends, without a second payment. **Its side effects then
+  happen more than once.** The limits are in
+  [`@sui-x402/hono`](../middleware-hono/README.md#rerunning-a-failed-handler).
 
 ## API
 

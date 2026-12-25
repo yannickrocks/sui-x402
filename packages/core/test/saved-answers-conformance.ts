@@ -5,6 +5,7 @@ import {
   HEADER_PAYMENT_SIGNATURE,
   MemoryAnswerStore,
   encodeHeader,
+  type SavedAnswersOptions,
 } from "../src/index.js";
 
 const NETWORK = "sui:testnet" as const;
@@ -20,6 +21,7 @@ export const createFacilitator = (script: Settlement[] = []) => {
   const executed = new Set<string>();
   const answered = new Set<string>();
   let settleCalls = 0;
+  let verifyCalls = 0;
   const transactionOf = (payload: { payload: Record<string, unknown> }) => String(payload.payload["transaction"]);
   const client = {
     getSupported: async () => ({
@@ -27,10 +29,12 @@ export const createFacilitator = (script: Settlement[] = []) => {
       extensions: [],
       signers: {},
     }),
-    verify: async (payload: Signed) =>
-      executed.has(transactionOf(payload))
+    verify: async (payload: Signed) => {
+      verifyCalls += 1;
+      return executed.has(transactionOf(payload))
         ? { isValid: false, invalidReason: "invalid_exact_sui_payload_already_executed" }
-        : { isValid: true, payer: PAY_TO },
+        : { isValid: true, payer: PAY_TO };
+    },
     settle: async (payload: Signed) => {
       settleCalls += 1;
       const transaction = transactionOf(payload);
@@ -51,7 +55,7 @@ export const createFacilitator = (script: Settlement[] = []) => {
       : await client.settle(paymentPayload);
     return Response.json(answer);
   };
-  return { client, overHttp, settleCalls: () => settleCalls };
+  return { client, overHttp, settleCalls: () => settleCalls, verifyCalls: () => verifyCalls };
 };
 
 type Facilitator = ReturnType<typeof createFacilitator>;
@@ -91,7 +95,6 @@ export interface SavedAnswersTarget<Paywall> {
   paywalls: {
     name: string;
     isOurs: boolean;
-    isThrowKeptForGood: boolean;
     create(facilitator: Facilitator): Paywall;
   }[];
   serve(setup: {
@@ -99,16 +102,18 @@ export interface SavedAnswersTarget<Paywall> {
     store: MemoryAnswerStore;
     handler: (request: Request) => Response | Promise<Response>;
     outer?: (request: Request) => [string, string][];
+    options?: SavedAnswersOptions;
   }): Promise<SavedAnswersServer>;
 }
 
 export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<Paywall>): void {
-  describe.each(target.paywalls)(`${target.name} savedAnswers in front of $name`, ({ isOurs, isThrowKeptForGood, create }) => {
+  describe.each(target.paywalls)(`${target.name} savedAnswers in front of $name`, ({ isOurs, create }) => {
     const setup = async (
       options: {
         script?: Settlement[];
         respond?: (request: Request) => Response | Promise<Response>;
         outer?: (request: Request) => [string, string][];
+        options?: SavedAnswersOptions;
       } = {}
     ) => {
       const facilitator = createFacilitator(options.script);
@@ -118,6 +123,7 @@ export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<P
         paywall: create(facilitator),
         store,
         ...(options.outer && { outer: options.outer }),
+        ...(options.options && { options: options.options }),
         handler: (request) => {
           handlerRuns += 1;
           if (options.respond) return options.respond(request);
@@ -144,7 +150,8 @@ export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<P
             : { extensions: { "payment-identifier": { ...declared, info: { ...declared.info, id } } } }),
         });
       };
-      return { send, pay, store, settleCalls: facilitator.settleCalls, handlerRuns: () => handlerRuns };
+      const { settleCalls, verifyCalls } = facilitator;
+      return { send, pay, store, settleCalls, verifyCalls, handlerRuns: () => handlerRuns };
     };
     const post = { method: "POST", body: JSON.stringify({ a: 1 }), headers: { "content-type": "application/json" } };
     const echo = async (request: Request) => Response.json(await request.json());
@@ -251,14 +258,14 @@ export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<P
     for (let n = 0; n < 2; n++) expect(await (await send("/paid/a", header, post)).json()).toEqual({ a: 1 });
   });
 
-  it("keeps a payment on record when the handler throws", async () => {
+  it("keeps a payment on record when the handler throws, for good only if it had settled", async () => {
     const { send, pay, store } = await setup({
       respond: () => {
         throw new Error("boom");
       },
     });
     expect((await send("/paid/a", await pay())).status).toBe(500);
-    await expect.poll(() => store.unresolved()).toMatchObject([{ expiresAt: isThrowKeptForGood ? null : expect.any(Number) }]);
+    await expect.poll(() => store.unresolved()).toMatchObject([{ expiresAt: isOurs ? null : expect.any(Number) }]);
   });
 
   it.each([
@@ -305,6 +312,154 @@ export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<P
     const answer = await send("/paid/a", header, post);
     expect(answer.status).toBe(409);
     expect(answer.headers.get("access-control-allow-origin")).toBe("*");
+  });
+
+  const failingOnce = (failure: () => Response) => {
+    let runs = 0;
+    return () => (++runs === 1 ? failure() : Response.json({ run: runs }));
+  };
+  const unavailableAnswer = () => new Response("down", { status: 503 });
+  const boom = (): Response => {
+    throw new Error("boom");
+  };
+  const rerunning = { shouldRerunFailedHandler: true };
+
+  describe.runIf(isOurs)("rerunning a failed handler", () => {
+    it.each([
+      ["answered 503", unavailableAnswer],
+      ["threw", boom],
+    ])("runs a handler that %s again, without a second payment", async (_, failure) => {
+      const { send, pay, store, settleCalls, verifyCalls, handlerRuns } = await setup({
+        options: rerunning,
+        respond: failingOnce(failure),
+      });
+      const header = await pay();
+      const failed = await send("/paid/a", header);
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+      expect(store.unresolved()).toMatchObject([{ state: "unresolved", expiresAt: null }]);
+      const rerun = await send("/paid/a", header);
+      expect(rerun.status).toBe(200);
+      expect(await rerun.json()).toEqual({ run: 2 });
+      const settlement = rerun.headers.get(HEADER_PAYMENT_RESPONSE);
+      expect(JSON.parse(Buffer.from(settlement ?? "", "base64").toString())).toMatchObject({ success: true });
+      if (failed.headers.has(HEADER_PAYMENT_RESPONSE))
+        expect(settlement).toBe(failed.headers.get(HEADER_PAYMENT_RESPONSE));
+      expect(await (await send("/paid/a", header)).json()).toEqual({ run: 2 });
+      expect([handlerRuns(), settleCalls(), verifyCalls()]).toEqual([2, 1, 1]);
+      expect(store.unresolved()).toEqual([]);
+    });
+
+    it("runs nothing for a copy without the buyer's ID, or for another request", async () => {
+      const { send, pay, handlerRuns } = await setup({ options: rerunning, respond: failingOnce(unavailableAnswer) });
+      const header = await pay();
+      await send("/paid/a", header);
+      for (const id of [null, OTHER_ID]) expect((await send("/paid/a", await pay(id))).status).toBe(402);
+      expect((await send("/paid/b", header)).status).toBe(409);
+      expect((await send("/paid/a", header, post)).status).toBe(409);
+      expect(handlerRuns()).toBe(1);
+      expect((await send("/paid/a", header)).status).toBe(200);
+    });
+
+    it("cannot be asked for by a request header", async () => {
+      const { send, pay, handlerRuns } = await setup({ options: rerunning, respond: failingOnce(unavailableAnswer) });
+      const header = await pay();
+      const settlement = (await send("/paid/a", header)).headers.get(HEADER_PAYMENT_RESPONSE) ?? "";
+      const forged = await send("/paid/a", await pay(null), { headers: { [HEADER_PAYMENT_RESPONSE]: settlement } });
+      expect(forged.status).toBe(402);
+      expect(handlerRuns()).toBe(1);
+      expect((await send("/paid/a", header)).status).toBe(200);
+    });
+
+    it.each([
+      ["one instance", false, [200, 200]],
+      ["two instances sharing a store", true, [200, 503]],
+    ])("runs the handler once for two resends at once, on %s", async (_, isTwoInstances, statuses) => {
+      const facilitator = createFacilitator();
+      const store = new MemoryAnswerStore();
+      let runs = 0;
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const serve = async () => {
+        const server = await target.serve({
+          paywall: create(facilitator),
+          store,
+          options: rerunning,
+          handler: async () => {
+            if (++runs === 1) return unavailableAnswer();
+            await gate;
+            return Response.json({ run: runs });
+          },
+        });
+        onTestFinished(() => server.close?.());
+        return server;
+      };
+      const one = await serve();
+      const two = isTwoInstances ? await serve() : one;
+      const header = signedHeader();
+      const init = { headers: { [HEADER_PAYMENT_SIGNATURE]: header } };
+      expect((await one.send("/paid/a", init)).status).toBe(503);
+      const first = one.send("/paid/a", init);
+      await expect.poll(() => runs).toBe(2);
+      const second = two.send("/paid/a", init);
+      if (isTwoInstances) await second;
+      release();
+      expect((await Promise.all([first, second])).map((answer) => answer.status)).toEqual(statuses);
+      expect([runs, facilitator.settleCalls()]).toEqual([2, 1]);
+    });
+
+    it("stops after three runs", async () => {
+      const { send, pay, store, settleCalls, handlerRuns } = await setup({ options: rerunning, respond: unavailableAnswer });
+      const header = await pay();
+      for (let n = 0; n < 3; n++) expect((await send("/paid/a", header)).status).toBe(503);
+      expect(settleCalls()).toBe(1);
+      for (let n = 0; n < 2; n++) expect((await send("/paid/a", header)).status).toBe(402);
+      expect(handlerRuns()).toBe(3);
+      expect(store.unresolved()).toMatchObject([{ state: "unresolved", expiresAt: null }]);
+    });
+
+    it("stops after the deadline, counted from the first failed run", async () => {
+      let now = Date.now();
+      const { send, pay, store, handlerRuns } = await setup({
+        options: { ...rerunning, ttlMs: 100, now: () => now },
+        respond: unavailableAnswer,
+      });
+      const header = await pay();
+      await send("/paid/a", header);
+      now += 99;
+      expect((await send("/paid/a", header)).status).toBe(503);
+      now += 1;
+      expect((await send("/paid/a", header)).status).toBe(402);
+      expect(handlerRuns()).toBe(2);
+      expect(store.unresolved()).toHaveLength(1);
+    });
+
+    it("does not rerun a handler that answered 4xx", async () => {
+      const { send, pay, handlerRuns } = await setup({
+        options: rerunning,
+        respond: () => new Response("no", { status: 404 }),
+      });
+      const header = await pay();
+      expect((await send("/paid/a", header)).status).toBe(404);
+      expect((await send("/paid/a", header)).status).toBe(402);
+      expect(handlerRuns()).toBe(1);
+    });
+
+    it("does not rerun without the option", async () => {
+      const { send, pay, handlerRuns } = await setup({ respond: failingOnce(unavailableAnswer) });
+      const header = await pay();
+      expect((await send("/paid/a", header)).status).toBe(503);
+      expect((await send("/paid/a", header)).status).toBe(402);
+      expect(handlerRuns()).toBe(1);
+    });
+  });
+
+  it.runIf(!isOurs)("changes nothing with the rerun option", async () => {
+    const { send, pay, handlerRuns } = await setup({ options: rerunning, respond: failingOnce(unavailableAnswer) });
+    const header = await pay();
+    await send("/paid/a", header);
+    await send("/paid/a", header);
+    expect((await send("/paid/a", header)).status).toBe(200);
+    expect(handlerRuns()).toBe(2);
   });
   });
 }
