@@ -116,9 +116,10 @@ ID works as before and is not saved.
 `store.unresolved()` lists payments that may have been taken without an answer,
 for example when a settlement stayed pending. Each record holds the
 transaction, so you can look it up on chain, refund or deliver by hand, and then
-call `store.delete(record.key)`. Before you refund, check that the same
-transaction was not already answered under another ID: a buyer can send a
-payment twice.
+call `store.delete(record.key)`. Before you refund, check your own logs that you
+did not already deliver for this transaction. A buyer can send a payment again
+under another ID, or after its saved answer expired, and either can add a
+record for a payment you already answered.
 
 - `expiresAt: null` means a settlement was attempted and its result is unknown,
   or it succeeded and your handler failed. The record stays until you delete it.
@@ -134,6 +135,10 @@ are running or wait for you, new payments that carry an ID get a `503`.
 
 Limits:
 
+- With `x402()`, the payment settles before your handler runs. If the handler
+  then fails, a resend gets a `402` and the handler does not run again. A
+  payment with an ID stays on the `unresolved()` list for you to deliver or
+  refund.
 - `MemoryAnswerStore` is for one process and loses everything on a restart,
   including the unresolved list. With several instances, or to survive a crash,
   implement `SavedAnswerStore` on shared storage with an atomic `claim` and
