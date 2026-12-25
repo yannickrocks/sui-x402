@@ -33,6 +33,11 @@ facilitator that is down, or one that does not settle `exact` payments on your
 network, is a startup failure rather than a `503` on every request.
 Nothing secret is read or logged here: the seller side of x402 never holds a key.
 
+A buyer who resends a paid request gets the same answer again, through
+`savedAnswers()`. To check this and three other cases of a payment being sent
+twice, start the server and run
+[`sui-x402-check`](../../packages/payer-sui/README.md#check-a-seller).
+
 ## What a caller sees
 
 ```sh
@@ -42,8 +47,9 @@ content-type: application/json
 payment-required: eyJ4NDAyVmVyc2lvbiI6MiwiZXJyb3IiOiJQQVlNRU5ULVNJR05BVFVSRSBoZWFkZXIg…
 ```
 
-The header is the base64 of the same JSON the body carries, so either one can be
-decoded:
+The header is the base64 of the body's JSON plus one entry,
+`extensions.payment-identifier`, which `savedAnswers()` adds to ask the buyer for
+a payment ID:
 
 ```sh
 $ curl -si localhost:8402/paid/quote \
@@ -66,7 +72,21 @@ $ curl -si localhost:8402/paid/quote \
       "maxTimeoutSeconds": 60,
       "extra": {}
     }
-  ]
+  ],
+  "extensions": {
+    "payment-identifier": {
+      "info": { "required": false },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "required": { "type": "boolean" },
+          "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{16,128}$" }
+        },
+        "required": ["required"]
+      }
+    }
+  }
 }
 ```
 

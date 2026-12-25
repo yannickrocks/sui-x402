@@ -55,6 +55,53 @@ const capped = new SuiX402Payer({
 });
 ```
 
+## Check a seller
+
+`sui-x402-check` pays a seller on `sui:testnet` and reports what happens when a
+payment is sent again. It works against x402 v2 sellers on Sui. It cannot yet
+read a `402` that also offers a network other than Sui.
+
+```sh
+export PAYER_SECRET_KEY=suiprivkey... # a testnet wallet with USDC and SUI
+npx -p @sui-x402/payer-sui sui-x402-check https://seller.example/paid/quote \
+  --other-url https://seller.example/paid/other --yes
+```
+
+Without `--yes` it prints the asset, the price, the number of payments and the
+most it can spend, then stops. It needs no key for that.
+
+| Option                        | Meaning                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `--other-url <url>`           | A second paid page on the same origin, with the same price and payee.      |
+| `--max-amount <atomic units>` | Refuse a higher price. Applies to each payment. Default `10000`.           |
+| `--yes`                       | Pay and run the checks.                                                    |
+
+Without `--other-url`, or when its terms differ, `other page` is `NOT CHECKED`.
+It makes two payments and runs four checks:
+
+| Check             | Passes when                                                              |
+| ----------------- | ------------------------------------------------------------------------ |
+| `resend`          | The buyer sends the same payment again and gets the same answer.         |
+| `copied payment`  | A copy without the buyer's ID, and one with a new ID, are both refused.  |
+| `other page`      | The same payment is refused on `--other-url`, with and without the ID.   |
+| `twice at once`   | A second payment, sent twice together without the ID, is delivered once. |
+
+Content counts as delivered on a `2xx`, or on a redirect that reports a
+successful settlement. A refusal is `400`, `402`, `403` or `409`. Any other
+error, such as `404`, `429` or `503`, or no answer at all, fails the check,
+because it does not show that the seller said no. Resending a payment never
+charges twice: the chain runs a signed transaction only once.
+
+`twice at once` is `NOT CHECKED`, and only one payment is made, when the seller
+requires a payment ID.
+
+The exit code is `0` when no check failed, `1` when one failed, and `2` when the
+checks did not run. `NOT CHECKED` does not change the exit code: a run that
+passes with `NOT CHECKED` lines is incomplete, so read the summary line.
+
+The command sends `GET` requests only, and never pays a mainnet offer.
+Set `SUI_GRPC_URL` to use another testnet node.
+
 ## API
 
 Everything exported from the package entry point.

@@ -17,6 +17,9 @@
     "directory": "packages/payer-sui"
   },
   "type": "module",
+  "bin": {
+    "sui-x402-check": "dist/cli.js"
+  },
   "files": [
     "dist"
   ],

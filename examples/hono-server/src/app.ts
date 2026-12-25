@@ -6,7 +6,7 @@
  * pass options straight through. Everything payment-related is decided by
  * `@sui-x402/core`'s seller behind `x402()`; this file only serves content.
  */
-import { x402, type Seller, type SellerOptions } from "@sui-x402/hono";
+import { savedAnswers, x402, type Seller, type SellerOptions } from "@sui-x402/hono";
 import { Hono } from "hono";
 
 /** Synthetic: the example sells a fixed number, not market data. */
@@ -19,6 +19,7 @@ export function createApp(options: SellerOptions | Seller): Hono {
 
   // Registered before the route it guards: Hono runs handlers in the order they
   // were added, so a paywall added afterwards would never see the request.
+  app.use("/paid/*", savedAnswers());
   app.use("/paid/*", x402(options));
 
   app.get("/paid/quote", (c) =>
