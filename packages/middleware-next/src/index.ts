@@ -18,6 +18,7 @@ import {
   createSavedAnswers,
   createSeller,
   isSeller,
+  readBodyUpTo,
   type SavedAnswersOptions,
   type Seller,
   type SellerOptions,
@@ -84,7 +85,7 @@ export function withSavedAnswers(
         method: request.method,
         url: request.url,
         paymentSignature: request.headers.get(HEADER_PAYMENT_SIGNATURE),
-        readBody: async () => new Uint8Array(await request.clone().arrayBuffer()),
+        readBody: (maxBytes) => readBodyUpTo(request.clone().body, maxBytes),
       },
       async () => handler(request, context)
     );

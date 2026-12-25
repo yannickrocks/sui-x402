@@ -27,7 +27,7 @@ export function savedAnswers(options?: SavedAnswersOptions): RequestHandler {
           method: req.method,
           url: urlOf(req),
           paymentSignature: req.get(HEADER_PAYMENT_SIGNATURE) ?? null,
-          readBody: () => readBody(req),
+          readBody: (maxBytes) => readBody(req, maxBytes),
         },
         () => {
           const capture = captureResponse(res);
@@ -151,7 +151,7 @@ const toResponse = (res: ExpressResponse, body: Buffer): Response => {
   return new Response(hasNoBody ? null : new Uint8Array(body), { status: res.statusCode, headers });
 };
 
-const readBody = async (req: Request): Promise<Uint8Array<ArrayBuffer>> => {
+const readBody = async (req: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> => {
   const hasNoBody = req.headers["transfer-encoding"] === undefined && !Number(req.headers["content-length"]);
   if (hasNoBody) return new Uint8Array();
   if (req.readableDidRead) {
@@ -160,19 +160,31 @@ const readBody = async (req: Request): Promise<Uint8Array<ArrayBuffer>> => {
       throw new Error("saved answers: the request body was read before savedAnswers() and req.body is not set");
     return new Uint8Array(Buffer.from(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)));
   }
+  if (Number(req.headers["content-length"]) > maxBytes) return null;
   const hasArrivedEmpty = (): boolean => req.complete && req.readableLength === 0;
   if (hasArrivedEmpty()) return new Uint8Array();
   const cutOff = () => new Error("saved answers: the request ended before its body arrived");
   if (req.destroyed) throw cutOff();
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
+    let size = 0;
     const stop = () => req.off("readable", take).off("end", take).off("aborted", fail).off("error", fail);
     const fail = () => {
       stop();
       reject(cutOff());
     };
     const take = () => {
-      while (req.readableLength > 0) chunks.push(req.read() as Buffer);
+      while (req.readableLength > 0) {
+        const chunk = req.read() as Buffer;
+        size += chunk.byteLength;
+        if (size > maxBytes) {
+          stop();
+          req.resume();
+          resolve(null);
+          return;
+        }
+        chunks.push(chunk);
+      }
       if (!req.complete) return;
       const body = Buffer.concat(chunks);
       if (body.byteLength > 0) req.unshift(body);

@@ -129,7 +129,7 @@ record for a payment you already answered.
   used, but check it if you can. The record goes away after `ttlMs`, or earlier
   when many newer ones arrive.
 
-Options: `ttlMs` (one hour), `maxAnswerBytes` (256 KiB), `store`, and
+Options: `ttlMs` (one hour), `maxAnswerBytes` (256 KiB), `maxBodyBytes` (1 MiB), `store`, and
 `onStoreError`. `MemoryAnswerStore` keeps up to `maxRecords` (1,000) records of
 each kind. A new saved answer replaces the oldest one. When that many payments
 are running or wait for you, new payments that carry an ID get a `503`.
@@ -155,8 +155,9 @@ Limits:
 - An answer over `maxAnswerBytes` (256 KiB) is not saved: a buyer who
   disconnects before receiving it cannot collect it, and the payment is not on
   `unresolved()`. Raise the limit if your answers are large.
-- The request body is read before the payment is checked. Mount Hono's
-  `bodyLimit` first on routes that accept one.
+- The request body is read before the payment is checked. A request with a
+  payment ID and a body over `maxBodyBytes` (1 MiB) gets a `413`, and the payment
+  is not taken.
 - Fast mode answers are never saved, because they carry no settlement.
 - Once a saved answer expires, only the facilitator stops the payment from being
   used again. Run a version that refuses executed transactions.

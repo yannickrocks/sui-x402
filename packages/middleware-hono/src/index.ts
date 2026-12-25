@@ -24,6 +24,7 @@ import {
   createSavedAnswers,
   createSeller,
   isSeller,
+  readBodyUpTo,
   type SavedAnswersOptions,
   type Seller,
   type SellerOptions,
@@ -79,8 +80,10 @@ export function savedAnswers(options?: SavedAnswersOptions): MiddlewareHandler {
         method: c.req.method,
         url: c.req.url,
         paymentSignature: c.req.header(HEADER_PAYMENT_SIGNATURE) ?? null,
-        readBody: async () =>
-          new Uint8Array(await (c.req.raw.bodyUsed ? c.req : c.req.raw.clone()).arrayBuffer()),
+        readBody: async (maxBytes) =>
+          c.req.raw.bodyUsed
+            ? new Uint8Array(await c.req.arrayBuffer())
+            : readBodyUpTo(c.req.raw.clone().body, maxBytes),
       },
       async () => {
         hasRun = true;

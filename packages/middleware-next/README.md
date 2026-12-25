@@ -78,7 +78,9 @@ Limits:
   nothing was charged; return a `500` instead.
 - Cookies set through `cookies()` from `next/headers` are not saved.
 - Streaming does not work: the whole answer is read before it is sent.
-- The request body is read before the payment is checked, with no size limit.
+- The request body is read before the payment is checked. A request with a
+  payment ID and a body over `maxBodyBytes` (1 MiB) gets a `413`, and the payment
+  is not taken.
 - An answer over `maxAnswerBytes` (256 KiB) is not saved: a buyer who
   disconnects before receiving it cannot collect it, and the payment is not on
   `unresolved()`. Raise the limit if your answers are large.

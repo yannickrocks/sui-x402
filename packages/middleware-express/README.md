@@ -125,8 +125,10 @@ Limits:
 - `express.json()` and other body parsers work before or after it. Mounted
   before, the parsed `req.body` stands for the request body, so mount parsers
   that keep part of the body elsewhere (multipart uploads) after it.
-- Mounted first, it reads the whole body before the payment is checked, with no
-  size limit. Mount a body parser with a limit before it, or limit at your proxy.
+- Mounted first, it reads the request body before the payment is checked. A
+  request with a payment ID and a body over `maxBodyBytes` (1 MiB) gets a `413`,
+  and the payment is not taken. Mounted after a body parser, set a limit on the
+  parser too, and raise `maxBodyBytes` if the parser accepts more than 1 MiB.
 - Express 4 does not catch a rejected `async` handler, so its response never
   ends. Pass errors to `next()`.
 - If your handler fails after the payment settled, a resend gets a `402`. The

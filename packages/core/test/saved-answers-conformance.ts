@@ -211,6 +211,40 @@ export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<P
     for (const { expiresAt } of store.unresolved()) expect(expiresAt).not.toBeNull();
   });
 
+  const LIMIT = 1024 * 1024;
+  const streamed = (size: number): RequestInit => {
+    const body = new ReadableStream({
+      start(controller) {
+        for (let sent = 0; sent < size; sent += 65536)
+          controller.enqueue(new Uint8Array(Math.min(65536, size - sent)));
+        controller.close();
+      },
+    });
+    return Object.assign({ method: "POST", body }, { duplex: "half" });
+  };
+
+  it.each<[string, () => RequestInit]>([
+    ["with a declared length", () => ({ method: "POST", body: new Uint8Array(LIMIT + 1) })],
+    ["sent in chunks", () => streamed(LIMIT + 1)],
+  ])("answers 413 to a body over the limit %s, before the payment is taken", async (_, init) => {
+    const { send, pay, store, settleCalls, handlerRuns } = await setup();
+    const header = await pay();
+    expect((await send("/paid/a", header, init())).status).toBe(413);
+    expect([handlerRuns(), settleCalls()]).toEqual([0, 0]);
+    expect(store.unresolved()).toEqual([]);
+    expect((await send("/paid/a", header)).status).toBe(200);
+  });
+
+  it.each<[string, () => RequestInit]>([
+    ["with a declared length", () => ({ method: "POST", body: new Uint8Array(LIMIT) })],
+    ["sent in chunks", () => streamed(LIMIT)],
+  ])("accepts a body of exactly the limit %s and leaves all of it to the handler", async (_, init) => {
+    const respond = async (request: Request) => new Response(String((await request.arrayBuffer()).byteLength));
+    const { send, pay } = await setup({ respond });
+    const answer = await send("/paid/a", await pay(), init());
+    expect([answer.status, await answer.text()]).toEqual([200, String(LIMIT)]);
+  });
+
   it("leaves the request body readable for the handler", async () => {
     const { send, pay } = await setup({ respond: echo });
     const header = await pay();
