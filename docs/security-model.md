@@ -115,7 +115,7 @@ at a pinned commit instead of rewriting it, and ships only its deployment.
 Reusing it is not the same as assuming it is correct. A review of the first pinned commit (`37bb8f7`) found ten
 confirmed defects, two critical, reported as
 [sui-x402-facilitator#3](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/3)
-and closed upstream in September 2026 as fixed or disabled. The pin has since moved to `05e076c`, whose changes were reviewed by reading the
+and closed upstream in September 2026 as fixed or disabled. The pin has since moved to `7b37727`, whose changes were reviewed by reading the
 code. That review accepts it for testnet: run one instance and leave `ENOKI_KEY`
 unset, because the gas station is capped rather than fixed. A mainnet
 facilitator stays on hold until its own security review. On testnet the exposure is play money; anyone pointing
@@ -126,14 +126,14 @@ this at real funds should read that issue first.
 - **Replica skew.** The two gas-coin reads that gate a second payment could both
   hit a lagging replica of a load-balanced node. The single-rebuild budget and
   the reason-code gate bound the damage to one extra payment.
-- **Fast mode.** A payment whose coins are already spent still passes verify, and
-  coins can also be spent between verify and settle. Content already served is
-  then unpaid, and a dishonest payer can repeat this for free. Strict mode is the default
-  and the recommendation.
+- **Fast mode.** Coins can be spent between verify and settle. Content already
+  served is then unpaid, and a dishonest payer can repeat this for free. Strict mode is the default
+  and the recommendation. Facilitators older than `7b37727` also accept a payment
+  at `/verify` when its coins are already spent.
 - **Epoch window.** On-chain expiry is the next epoch (24–48 h on testnet), not
   `maxTimeoutSeconds`; the network does not support timestamp expiry yet.
-- **Unexercised paths.** Rebuilds, fast mode and fragmented wallets are covered
-  by unit tests against mocked gRPC, not by live runs.
+- **Unexercised paths.** Rebuilds, normal fast payments and fragmented wallets are
+  covered by unit tests against mocked gRPC, not by live runs.
 - **Settlement is attributed by the facilitator, not proved to the seller.**
   The seller checks the settlement it gets back against its own offer — the
   network must match and the amount must be at least what was asked — but

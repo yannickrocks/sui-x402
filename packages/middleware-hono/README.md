@@ -73,8 +73,9 @@ The settlement digest reaches the payer in `PAYMENT-RESPONSE`.
 
 `mode: "fast"` serves the content as soon as verification passes and settles
 behind the response, so the payer waits only for the dry-run. The cost is
-that you may never be paid: a payment whose coins are already spent still passes
-verification, and coins can also be spent before settlement. A dishonest payer
+that you may never be paid: a buyer can spend the same coins elsewhere before
+settlement, and facilitators older than upstream `7b37727` also accept coins that
+are already spent. A dishonest payer
 can repeat this for free, so use it only for content you can afford to give away. Fast
 mode attaches no `PAYMENT-RESPONSE`; the outcome reaches only your
 `onSettled` / `onSettleFailure` callbacks. Use strict for anything you would

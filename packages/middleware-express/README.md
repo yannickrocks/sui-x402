@@ -69,8 +69,9 @@ the payer in `PAYMENT-RESPONSE`.
 
 `mode: "fast"` calls `next()` as soon as verification passes and settles once
 the response is over (`finish`, or `close` when the client went away
-mid-body). A payment whose coins are already spent still passes verification,
-and coins can also be spent before settlement, so only use it for content you
+mid-body). A buyer can spend the same coins elsewhere before settlement, and
+facilitators older than upstream `7b37727` also accept coins that are already
+spent, so only use it for content you
 could afford to give away. Fast mode attaches no `PAYMENT-RESPONSE`; the outcome reaches only `onSettled` /
 `onSettleFailure`.
 

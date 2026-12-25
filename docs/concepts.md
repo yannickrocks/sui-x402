@@ -126,7 +126,7 @@ below).
 | Settlement failure | content withheld, `402` | content already served; reported to `onSettleFailure` |
 | Settlement that does not match the offer | content withheld, `402` | content already served; `onSettleFailure` with `settlement_mismatch` |
 | `PAYMENT-RESPONSE` | yes | no — the outcome reaches `onSettled` / `onSettleFailure` only |
-| Risk | none beyond the chain's | a payer can get content for free, repeatedly, with coins that are already spent or are spent before settle |
+| Risk | none beyond the chain's | a payer can get content for free, repeatedly, by spending the same coins elsewhere before settle |
 
 Use strict for anything you would not give away. On serverless hosts that
 freeze a function after the response, fast mode may never settle — use strict.
