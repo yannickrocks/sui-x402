@@ -1,5 +1,12 @@
 # @sui-x402/express
 
+## 0.7.1
+
+### Patch Changes
+
+- 900bba7: The README now describes the fast mode risk with the facilitator at upstream
+  `7b37727`, which refuses already spent coins at `/verify`. No code changes.
+
 ## 0.7.0
 
 ### Minor Changes

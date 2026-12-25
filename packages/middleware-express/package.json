@@ -1,6 +1,6 @@
 {
   "name": "@sui-x402/express",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "x402 payment middleware for Express on Sui",
   "keywords": [
     "x402",
