@@ -22,7 +22,6 @@ const nextTarget: SavedAnswersTarget<(handler: Handler) => RouteHandler<unknown,
     {
       name: "@x402/next",
       isOurs: false,
-      isThrowKeptForGood: true,
       create: ({ client }) => {
         const server = new x402ResourceServer(client).register("sui:*", new ExactSuiScheme());
         return (handler) =>
@@ -36,7 +35,7 @@ const nextTarget: SavedAnswersTarget<(handler: Handler) => RouteHandler<unknown,
           );
       },
     },
-    { name: "@sui-x402/next", isOurs: true, isThrowKeptForGood: true, create: (facilitator) => (handler) => withX402(sellerOptions(facilitator))(handler) },
+    { name: "@sui-x402/next", isOurs: true, create: (facilitator) => (handler) => withX402(sellerOptions(facilitator))(handler) },
   ],
   serve: async ({ paywall, store, handler, outer, options }) => {
     const route = withSavedAnswers({ store, ...options })(paywall(handler));

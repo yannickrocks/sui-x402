@@ -95,7 +95,6 @@ export interface SavedAnswersTarget<Paywall> {
   paywalls: {
     name: string;
     isOurs: boolean;
-    isThrowKeptForGood: boolean;
     create(facilitator: Facilitator): Paywall;
   }[];
   serve(setup: {
@@ -108,7 +107,7 @@ export interface SavedAnswersTarget<Paywall> {
 }
 
 export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<Paywall>): void {
-  describe.each(target.paywalls)(`${target.name} savedAnswers in front of $name`, ({ isOurs, isThrowKeptForGood, create }) => {
+  describe.each(target.paywalls)(`${target.name} savedAnswers in front of $name`, ({ isOurs, create }) => {
     const setup = async (
       options: {
         script?: Settlement[];
@@ -259,14 +258,14 @@ export function runSavedAnswersConformance<Paywall>(target: SavedAnswersTarget<P
     for (let n = 0; n < 2; n++) expect(await (await send("/paid/a", header, post)).json()).toEqual({ a: 1 });
   });
 
-  it("keeps a payment on record when the handler throws", async () => {
+  it("keeps a payment on record when the handler throws, for good only if it had settled", async () => {
     const { send, pay, store } = await setup({
       respond: () => {
         throw new Error("boom");
       },
     });
     expect((await send("/paid/a", await pay())).status).toBe(500);
-    await expect.poll(() => store.unresolved()).toMatchObject([{ expiresAt: isThrowKeptForGood ? null : expect.any(Number) }]);
+    await expect.poll(() => store.unresolved()).toMatchObject([{ expiresAt: isOurs ? null : expect.any(Number) }]);
   });
 
   it.each([

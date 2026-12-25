@@ -151,6 +151,7 @@ type Settled = Pick<FailedRun, "settlement" | "terms">;
 interface Payment {
   earlier: Settled | null;
   settled: Settled | null;
+  hasSettleFirstPaywall: boolean;
   isRerunRuledOut: boolean;
 }
 
@@ -168,6 +169,7 @@ export const handlePayment = async (
 ): Promise<SellerDecision> => {
   const payment = payments.get(origin);
   if (payment === undefined) return seller.handle(request);
+  payment.hasSettleFirstPaywall ||= seller.mode === "strict";
   const { payTo, amount, asset, network } = seller.requirements;
   const terms = JSON.stringify([network, payTo, asset, amount]);
   const earlier = payment.earlier;
@@ -294,7 +296,11 @@ export interface SavedAnswerRequest {
   paymentSignature: string | null;
   /** Resolves to null, without reading further, when the body is larger than `maxBytes`. */
   readBody: (maxBytes: number) => Promise<Uint8Array<ArrayBuffer> | null>;
-  /** The object the paywall gives `handlePayment` for this request. Needed to rerun a handler. */
+  /**
+   * The object the paywall gives `handlePayment` for this request. Needed to
+   * rerun a handler, and to tell whether a payment had settled when `run` throws:
+   * without it, every payment whose `run` throws is kept until the seller deletes it.
+   */
   origin?: object;
 }
 
@@ -355,15 +361,16 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
     };
     const failedBefore = previous?.rerun ?? null;
     const canRunAgain =
-      failedBefore !== null && failedBefore.runs < MAX_HANDLER_RUNS && now() < failedBefore.deadline;
+      shouldRerun && failedBefore !== null && failedBefore.runs < MAX_HANDLER_RUNS && now() < failedBefore.deadline;
     const payment: Payment = {
       earlier: canRunAgain ? failedBefore : null,
       settled: null,
+      hasSettleFirstPaywall: false,
       isRerunRuledOut: false,
     };
-    if (shouldRerun && origin !== undefined) payments.set(origin, payment);
+    if (origin !== undefined) payments.set(origin, payment);
     const rerunAfter = (hasFailed: boolean): FailedRun | null => {
-      if (payment.settled === null) return failedBefore;
+      if (!shouldRerun || payment.settled === null) return failedBefore;
       if (!hasFailed || payment.isRerunRuledOut) return null;
       const { settlement, terms } = payment.settled;
       return {
@@ -384,7 +391,12 @@ export function createSavedAnswers(options: SavedAnswersOptions = {}): SavedAnsw
       settle = readHeader(response, HEADER_PAYMENT_RESPONSE, SettleResponse);
       if (settle?.success && response.status < 400) answer = await toAnswer(response);
     } catch (error) {
-      await keepUnresolved(null, rerunAfter(true));
+      const canBeCharged =
+        origin === undefined ||
+        payment.hasSettleFirstPaywall ||
+        payment.settled !== null ||
+        previous?.expiresAt === null;
+      await keepUnresolved(canBeCharged ? null : now() + ttlMs, rerunAfter(true));
       throw error;
     }
 

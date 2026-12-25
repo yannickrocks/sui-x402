@@ -75,8 +75,11 @@ Limits:
 - `redirect()` and `notFound()` from `next/navigation` throw, which leaves the
   payment on the unresolved list. They do not count as a failed handler and are not rerun. Return `Response.redirect()` or a `404`
   response instead.
-- A handler that throws behind `@x402/next` leaves a permanent record although
-  nothing was charged; return a `500` instead.
+- A handler that throws behind `@x402/next`, which settles after the handler,
+  leaves a record for `ttlMs` although nothing was charged.
+- Pass the same `Request` object from `withSavedAnswers` to `withX402`. If a
+  wrapper in between creates a new one, a failed handler is not rerun, and a
+  payment whose handler threw is listed only for `ttlMs`.
 - Cookies set through `cookies()` from `next/headers` are not saved.
 - Streaming does not work: the whole answer is read before it is sent.
 - The request body is read before the payment is checked. A request with a

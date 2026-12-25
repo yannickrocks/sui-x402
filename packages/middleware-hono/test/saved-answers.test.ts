@@ -22,11 +22,10 @@ const honoTarget: SavedAnswersTarget<MiddlewareHandler> = {
     {
       name: "@x402/hono",
       isOurs: false,
-      isThrowKeptForGood: false,
       create: ({ client }) =>
         paymentMiddleware({ "/paid/*": { accepts } }, new x402ResourceServer(client).register("sui:*", new ExactSuiScheme())),
     },
-    { name: "@sui-x402/hono", isOurs: true, isThrowKeptForGood: true, create: (facilitator) => x402(sellerOptions(facilitator)) },
+    { name: "@sui-x402/hono", isOurs: true, create: (facilitator) => x402(sellerOptions(facilitator)) },
   ],
   serve: async ({ paywall, store, handler, outer, options }) => {
     const app = new Hono();

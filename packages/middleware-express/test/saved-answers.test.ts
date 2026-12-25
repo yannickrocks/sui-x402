@@ -58,11 +58,10 @@ const expressTarget: SavedAnswersTarget<RequestHandler> = {
     {
       name: "@x402/express",
       isOurs: false,
-      isThrowKeptForGood: false,
       create: ({ client }) =>
         paymentMiddleware({ "/paid/*": { accepts } }, new x402ResourceServer(client).register("sui:*", new ExactSuiScheme())),
     },
-    { name: "@sui-x402/express", isOurs: true, isThrowKeptForGood: true, create: (facilitator) => x402(sellerOptions(facilitator)) },
+    { name: "@sui-x402/express", isOurs: true, create: (facilitator) => x402(sellerOptions(facilitator)) },
   ],
   serve: async ({ paywall, store, handler, outer, options }) => {
     const app = express();
@@ -415,7 +414,7 @@ describe("savedAnswers and Express", () => {
   });
 
   it.each(expressTarget.paywalls)(
-    "keeps a permanent record ten minutes after a disconnect behind $name when the response never ends",
+    "gives up ten minutes after a disconnect behind $name when the response never ends",
     async (paywall) => {
       const started = signal();
       let response: Parameters<RequestHandler>[1] | undefined;
@@ -430,7 +429,9 @@ describe("savedAnswers and Express", () => {
       await vi.advanceTimersByTimeAsync(10 * 60 * 1000 - 1000);
       expect(store.unresolved()).toEqual([]);
       await vi.advanceTimersByTimeAsync(1000);
-      await expect.poll(() => store.unresolved()).toMatchObject([{ state: "unresolved", expiresAt: null }]);
+      await expect
+        .poll(() => store.unresolved())
+        .toMatchObject([{ state: "unresolved", expiresAt: paywall.isOurs ? null : expect.any(Number) }]);
       expect(() => {
         response!.status(201).set("x-late", "yes");
         response!.write("late", () => {});

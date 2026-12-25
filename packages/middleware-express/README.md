@@ -114,7 +114,10 @@ Limits:
 - A handler should always end its response, also after the client disconnected:
   the answer is then saved as usual and a resend collects it.
 - A response that has still not ended ten minutes after a disconnect is given
-  up, and the payment stays on `store.unresolved()` until you delete it. A resend
+  up, and the payment goes on `store.unresolved()`: until you delete it behind
+  `x402()`, which had already settled it, and for `ttlMs` behind `@x402/express`,
+  which had not. `@x402/express` still settles if the handler ends even later: the
+  buyer is then charged, and the record still goes away after `ttlMs`. A resend
   waits until the payment is given up (ten minutes after the disconnect), then
   goes to the paywall again.
 - `res.sendFile()` and `stream.pipe(res)` stop when the client disconnects and
