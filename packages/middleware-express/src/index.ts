@@ -13,14 +13,22 @@ import {
   type Seller,
   type SellerOptions,
 } from "@sui-x402/core";
+import { urlOf } from "./url.js";
 
+export { savedAnswers } from "./saved-answers.js";
 export {
   FacilitatorError,
+  MemoryAnswerStore,
   SellerConfigError,
   createSeller,
 } from "@sui-x402/core";
 export type {
+  Claim,
   FacilitatorErrorKind,
+  PaymentRecord,
+  SavedAnswer,
+  SavedAnswerStore,
+  SavedAnswersOptions,
   Seller,
   SellerDecision,
   SellerOptions,
@@ -36,12 +44,9 @@ export type {
 export function x402(options: SellerOptions | Seller): RequestHandler {
   const seller = isSeller(options) ? options : createSeller(options);
   return (req, res, next) => {
-    const url = `${req.protocol}://${req.get("host") ?? "localhost"}${
-      req.originalUrl
-    }`;
     seller
       .handle({
-        url,
+        url: urlOf(req),
         paymentSignature: req.get(HEADER_PAYMENT_SIGNATURE) ?? null,
       })
       .then((decision) => {

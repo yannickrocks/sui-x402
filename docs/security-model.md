@@ -87,7 +87,8 @@ network, URL and timeouts at startup; `assertFacilitatorSupports()` confirms
 the facilitator serves the configured network before the first request.
 
 **Copied payments.** A settled transaction and its signature are public.
-`savedAnswers()` in `@sui-x402/hono` therefore returns a saved answer only to a
+Saved answers (`savedAnswers()` for Hono and Express, `withSavedAnswers()` for
+Next.js) are therefore returned only to a
 request that also carries the buyer's `payment-identifier`, which never goes on
 chain, for the same method, URL and body. Only a hash of that ID is stored.
 Unpaid requests cannot push out saved answers. While the store is full of

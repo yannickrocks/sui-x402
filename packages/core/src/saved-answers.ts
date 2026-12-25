@@ -118,6 +118,17 @@ export interface SavedAnswerStore {
   delete(key: string): Promise<void>;
 }
 
+/**
+ * The saved cookies to send with the current ones: those the current response does not set.
+ * @internal
+ */
+export const cookiesToAdd = (saved: string[], current: string[]): string[] => {
+  const currentNames = new Set(current.map(cookieName));
+  return saved.filter((cookie) => !currentNames.has(cookieName(cookie)));
+};
+
+const cookieName = (cookie: string): string => cookie.slice(0, cookie.indexOf("="));
+
 const isPermanent = ({ state, expiresAt }: PaymentRecord): boolean =>
   state === "unresolved" && expiresAt === null;
 

@@ -152,6 +152,9 @@ Limits:
 - Do not call `c.req.formData()` before `savedAnswers()`: Hono then rebuilds a
   multipart body with a new boundary, and a resend no longer matches.
 - Streaming answers are not supported: the whole answer is read before it is sent.
+- An answer over `maxAnswerBytes` (256 KiB) is not saved: a buyer who
+  disconnects before receiving it cannot collect it, and the payment is not on
+  `unresolved()`. Raise the limit if your answers are large.
 - The request body is read before the payment is checked. Mount Hono's
   `bodyLimit` first on routes that accept one.
 - Fast mode answers are never saved, because they carry no settlement.

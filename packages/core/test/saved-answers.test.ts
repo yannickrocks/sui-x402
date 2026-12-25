@@ -3,6 +3,7 @@ import {
   HEADER_PAYMENT_REQUIRED,
   HEADER_PAYMENT_RESPONSE,
   MemoryAnswerStore,
+  cookiesToAdd,
   createSavedAnswers,
   encodeHeader,
   type SavedAnswerRequest,
@@ -485,5 +486,11 @@ describe("saved answers: telling buyers to send an ID", () => {
     });
     const answer = await answers.handle(request({ paymentSignature: null }), async () => original);
     expect(extensionsOf(answer)).toEqual(declared);
+  });
+});
+
+describe("cookiesToAdd", () => {
+  it("leaves out saved cookies that the current response sets again", () => {
+    expect(cookiesToAdd(["session=1; Path=/", "ticket=abc"], ["session=2"])).toEqual(["ticket=abc"]);
   });
 });

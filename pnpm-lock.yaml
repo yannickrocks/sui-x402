@@ -114,9 +114,21 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@mysten-incubation/x402-sui':
+        specifier: 0.1.0
+        version: 0.1.0(@mysten/sui@2.38.0(typescript@7.0.2))
+      '@mysten/sui':
+        specifier: ^2.38.0
+        version: 2.38.0(typescript@7.0.2)
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
+      '@x402/core':
+        specifier: 2.35.0
+        version: 2.35.0
+      '@x402/express':
+        specifier: 2.35.0
+        version: 2.35.0(express@5.3.0)(typescript@7.0.2)
       express:
         specifier: ^5.1.0
         version: 5.3.0
@@ -148,6 +160,22 @@ importers:
       '@sui-x402/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      '@mysten-incubation/x402-sui':
+        specifier: 0.1.0
+        version: 0.1.0(@mysten/sui@2.38.0(typescript@7.0.2))
+      '@mysten/sui':
+        specifier: ^2.38.0
+        version: 2.38.0(typescript@7.0.2)
+      '@x402/core':
+        specifier: 2.35.0
+        version: 2.35.0
+      '@x402/next':
+        specifier: 2.35.0
+        version: 2.35.0(next@16.5.3(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2)
+      next:
+        specifier: ^16.5.3
+        version: 16.5.3(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
   packages/payer-sui:
     dependencies:
@@ -1214,6 +1242,15 @@ packages:
   '@x402/core@2.35.0':
     resolution: {integrity: sha512-fvA+vvC+1d5cFoWyq8L0ZFe7iO/jjsqC39u7oLRN2MXDVggoCzi1kOaKaMvjFMXUcxfctnqJb3LgwD4nblttCw==}
 
+  '@x402/express@2.35.0':
+    resolution: {integrity: sha512-8fLxY823Wn1OykTtBbAKqhUFcKHIhH7ZVn/3y8pBWRB5/B3V+4Q8m1jm2wUVYUVvuNJaHGP4ctOqWQ5MyW8pyw==}
+    peerDependencies:
+      '@x402/paywall': ^2.35.0
+      express: ^4.22.3 || ^5.3.0
+    peerDependenciesMeta:
+      '@x402/paywall':
+        optional: true
+
   '@x402/extensions@2.35.0':
     resolution: {integrity: sha512-ZBVysmkUrKeDUSFmuJtl+zf2uzPCQ5ErQaKRty3BhkHeQMrZKvr9xnNTfLKv0GfoOQP15Q9FinDeYJ4cth/hLA==}
 
@@ -1222,6 +1259,15 @@ packages:
     peerDependencies:
       '@x402/paywall': ^2.35.0
       hono: '>=4.13.7 <5.0.0'
+    peerDependenciesMeta:
+      '@x402/paywall':
+        optional: true
+
+  '@x402/next@2.35.0':
+    resolution: {integrity: sha512-A2EpHFSLPmFmqVrPSfMmAlYe8mka9bqNs13548lA/EaayYLr2Ryx4I5GjyUW3akUAOqH4jS8Gl/s2ySGmzSWyA==}
+    peerDependencies:
+      '@x402/paywall': ^2.35.0
+      next: '>=16.4.6'
     peerDependenciesMeta:
       '@x402/paywall':
         optional: true
@@ -2705,6 +2751,19 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
+  '@x402/express@2.35.0(express@5.3.0)(typescript@7.0.2)':
+    dependencies:
+      '@x402/core': 2.35.0
+      '@x402/extensions': 2.35.0(typescript@7.0.2)
+      express: 5.3.0
+    transitivePeerDependencies:
+      - bufferutil
+      - ethers
+      - fastslhdsa
+      - mppx
+      - typescript
+      - utf-8-validate
+
   '@x402/extensions@2.35.0(typescript@7.0.2)':
     dependencies:
       '@noble/curves': 1.9.8
@@ -2729,6 +2788,19 @@ snapshots:
       '@x402/core': 2.35.0
       '@x402/extensions': 2.35.0(typescript@7.0.2)
       hono: 4.13.28
+    transitivePeerDependencies:
+      - bufferutil
+      - ethers
+      - fastslhdsa
+      - mppx
+      - typescript
+      - utf-8-validate
+
+  '@x402/next@2.35.0(next@16.5.3(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2)':
+    dependencies:
+      '@x402/core': 2.35.0
+      '@x402/extensions': 2.35.0(typescript@7.0.2)
+      next: 16.5.3(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     transitivePeerDependencies:
       - bufferutil
       - ethers

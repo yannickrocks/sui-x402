@@ -64,7 +64,7 @@ server.listen(parsePort(env("PORT", "8402")), () => {
   const bound = typeof address === "object" && address !== null ? address.port : address;
   console.log(
     `example-express-server on http://localhost:${bound} — free GET /health, ` +
-      `paid GET /paid/quote costs ${amount} atomic units of ${asset} to ${payTo} ` +
+      `paid GET /paid/quote and /paid/report each cost ${amount} atomic units of ${asset} to ${payTo} ` +
       `on ${network} (${seller.mode} mode, facilitator ${facilitator})`,
   );
 });

@@ -163,8 +163,8 @@ after `Retry-After`. If the first attempt did settle, the resend is answered
 `402` with `duplicate_settlement`, which is not proof of payment, so the seller
 withholds the content. The exception is a settlement answered
 `settlement_pending`: one retry within five minutes can still get its success.
-Use `savedAnswers()` (Hono) to return the paid answer
-when the first response was lost.
+Saved answers (`savedAnswers()` for Hono and Express, `withSavedAnswers()` for
+Next.js) return the paid answer when the first response was lost.
 
 The payer will sign a **second, different** payment at most once per call, and
 only when:

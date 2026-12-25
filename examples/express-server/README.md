@@ -1,7 +1,7 @@
 # example-express-server
 
 A runnable x402 seller on [Express](https://expressjs.com): one free route and
-one paid route, guarded by [`@sui-x402/express`](../../packages/middleware-express). Callers
+two paid routes, guarded by [`@sui-x402/express`](../../packages/middleware-express). Callers
 without a payment get a `402` carrying the terms; callers with one get the
 content and a settlement receipt.
 
@@ -9,6 +9,7 @@ content and a settlement receipt.
 | ------------------ | -------------------------------------- |
 | `GET /health`      | free — `{ "ok": true }`                |
 | `GET /paid/quote`  | `AMOUNT` atomic units of `ASSET`       |
+| `GET /paid/report` | `AMOUNT` atomic units of `ASSET`       |
 
 The quote itself is synthetic. What the example demonstrates is the payment
 loop, not a price feed.
@@ -33,6 +34,12 @@ facilitator that is down, or one that does not settle `exact` payments on your
 network, is a startup failure rather than a `503` on every request.
 Nothing secret is read or logged here: the seller side of x402 never holds a key.
 
+A buyer who resends a paid request gets the same answer again, through
+`savedAnswers()`. To check this and three other cases of a payment being sent
+twice, start the server and run
+[`sui-x402-check`](../../packages/payer-sui/README.md#check-a-seller) with
+`--other-url http://localhost:8402/paid/report`.
+
 ## What a caller sees
 
 ```sh
@@ -42,8 +49,9 @@ X-Powered-By: Express
 PAYMENT-REQUIRED: eyJ4NDAyVmVyc2lvbiI6MiwiZXJyb3IiOiJQQVlNRU5ULVNJR05BVFVSRSBoZWFkZXIg…
 ```
 
-The header is the base64 of the same JSON the body carries, so either one can be
-decoded:
+The header is the base64 of the body's JSON plus one entry,
+`extensions.payment-identifier`, which `savedAnswers()` adds to ask the buyer for
+a payment ID:
 
 ```sh
 $ curl -si localhost:8402/paid/quote \
@@ -66,7 +74,8 @@ $ curl -si localhost:8402/paid/quote \
       "maxTimeoutSeconds": 60,
       "extra": {}
     }
-  ]
+  ],
+  "extensions": { "payment-identifier": { "info": { "required": false }, "schema": { "…": "…" } } }
 }
 ```
 

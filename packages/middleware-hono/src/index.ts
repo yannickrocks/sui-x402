@@ -20,6 +20,7 @@
 import type { MiddlewareHandler } from "hono";
 import {
   HEADER_PAYMENT_SIGNATURE,
+  cookiesToAdd,
   createSavedAnswers,
   createSeller,
   isSeller,
@@ -91,12 +92,9 @@ export function savedAnswers(options?: SavedAnswersOptions): MiddlewareHandler {
     else {
       const outer = c.res.headers;
       outer.delete("cache-control");
-      const currentNames = new Set(outer.getSetCookie().map(cookieName));
-      for (const cookie of answer.headers.getSetCookie())
-        if (!currentNames.has(cookieName(cookie))) outer.append("set-cookie", cookie);
+      for (const cookie of cookiesToAdd(answer.headers.getSetCookie(), outer.getSetCookie()))
+        outer.append("set-cookie", cookie);
     }
     c.res = answer;
   };
 }
-
-const cookieName = (cookie: string): string => cookie.slice(0, cookie.indexOf("="));
