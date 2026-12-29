@@ -151,3 +151,16 @@ Live = `https://sui-facilitator.onrender.com`; pinned = submodule commit in
     If the gas coin moved, the first payment may have executed, so the payer stops
     with an error instead of risking a second payment (observed on testnet). A buyer can still spend the coins
     between `/verify` and `/settle`, so only a settlement proves payment.
+
+## 2026-12-29 — pin moved to `5062bb1`
+
+21. **`/verify` and `/settle` now limit which commands a payment can contain.**
+    Allowed: `SplitCoins`, `MergeCoins`, `TransferObjects`, `MakeMoveVec`, calls to
+    `0x2::coin`, `0x2::balance` and `0x2::pay`, `0x2::transfer::public_transfer`,
+    and the three Cetus swap functions in `swapCalls` (upstream `src/config.ts`).
+    Anything else is refused with `invalid_payload`. Before this, only the credit
+    to `payTo` was checked, so a call that made a contract release money already
+    owed to `payTo` could pass as a payment. `@sui-x402/payer-sui` sends only the
+    first three commands, so its payments are unaffected. A buyer who swaps through another
+    contract is refused, and allowing that contract means a change to `swapCalls`
+    upstream, because we run the facilitator unmodified.

@@ -4,9 +4,9 @@
 |---|---|
 | Repo | https://github.com/DrVelvetFog/sui-x402-facilitator |
 | License | Apache-2.0 © UIG Studios LLC. Files under `conformance/` are AGPL-3.0-or-later; our image does not include them |
-| Pinned commit | `7b37727254dddd6e65d4612d5d60e9a9058bc430` |
-| Commit date | 2026-12-25 ("fix(verify): refuse a payment whose coins were already spent") |
-| Pinned on | 2026-12-25, after reading the changes since `05e076c` ([result](../../docs/status.md#known-upstream-issues)) |
+| Pinned commit | `5062bb194c65f788f9edff1f875fd3d99ed51d18` |
+| Commit date | 2026-12-29 ("feat(verify): limit which steps a payment can contain") |
+| Pinned on | 2026-12-29, after reading the changes since `7b37727` ([result](../../docs/status.md#known-upstream-issues)) |
 | Vendored as | git submodule at `deploy/facilitator/upstream` — **unmodified** |
 
 Rule: we never edit files under `upstream/`. All deploy config (Dockerfile,
