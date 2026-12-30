@@ -115,7 +115,7 @@ at a pinned commit instead of rewriting it, and ships only its deployment.
 Reusing it is not the same as assuming it is correct. A review of the first pinned commit (`37bb8f7`) found ten
 confirmed defects, two critical, reported as
 [sui-x402-facilitator#3](https://github.com/DrVelvetFog/sui-x402-facilitator/issues/3)
-and closed upstream in September 2026 as fixed or disabled. The pin has since moved to `7b37727`, whose changes were reviewed by reading the
+and closed upstream in September 2026 as fixed or disabled. The pin has since moved to `5062bb1`, whose changes were reviewed by reading the
 code. That review accepts it for testnet: run one instance and leave `ENOKI_KEY`
 unset, because the gas station is capped rather than fixed. A mainnet
 facilitator stays on hold until its own security review. On testnet the exposure is play money; anyone pointing
@@ -139,7 +139,8 @@ this at real funds should read that issue first.
   network must match and the amount must be at least what was asked — but
   `SettleResponse` carries no `payTo`, so a facilitator that credited a
   different payee for the same transaction bytes cannot be caught from here.
-  Upstream issue #3 finding A, still present at the current pin, is exactly that case. The seller-side check is
+  Upstream issue #3 finding A was exactly that case; it is fixed at the current pin,
+  which keys a settlement on its terms as well as its digest. The seller-side check is
   defence in depth, not a substitute for the facilitator binding a settlement
   to the requirements it was given.
 - **A trusted RPC endpoint is part of the trust base.** Verification believes

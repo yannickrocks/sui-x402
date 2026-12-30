@@ -4,8 +4,10 @@
 middleware suite for the [x402 v2](https://github.com/x402-foundation/x402)
 protocol: make any HTTP endpoint payable in about ten lines, and give an agent a
 `fetch` that pays for what it reads. Settlement runs through the open-source
-reference facilitator, used unmodified and self-hosted, so nobody in this stack
-ever holds your funds or keys.
+reference facilitator,
+[`DrVelvetFog/sui-x402-facilitator`](https://github.com/DrVelvetFog/sui-x402-facilitator),
+used unmodified and self-hosted, so nobody in this stack ever holds your funds or
+keys.
 
 > Status: **testnet, published on npm.** The live payment loop runs on
 > every push to master; more than a dozen settlements on chain as of

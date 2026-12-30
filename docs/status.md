@@ -106,7 +106,7 @@ keyed on the transaction digest alone and returned a hit *before* the checks
 that bind a settlement to the caller's payment requirements, so one merchant
 could be handed another merchant's success. The cache is now also keyed on the terms.
 
-The author closed that issue in September 2026. The pin moved to `05e076c`, then `7b37727`, in
+The author closed that issue in September 2026. The pin moved to `05e076c`, `7b37727`, then `5062bb1`, in
 December 2026 after a review of the changes: the findings are fixed except the
 gas station, which is only capped, so keep `ENOKI_KEY` unset. Two limits remain.
 Two facilitator processes running at once can both report success for one
